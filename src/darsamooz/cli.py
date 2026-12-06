@@ -79,6 +79,40 @@ def ingest_cmd(pdf: Path, slug: str) -> None:
     )
 
 
+@main.command("add-book")
+@click.option("--pdf", type=click.Path(path_type=Path, exists=True), required=True, help="مسیر PDF کتاب")
+@click.option("--slug", required=True, help="شناسه کوتاه، مثلاً evolve2")
+@click.option("--title", required=True, help="عنوان نمایشی کتاب")
+@click.option(
+    "--language",
+    type=click.Choice(["auto", "en", "fa"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+)
+@click.option("--level", default=None, help="سطح CEFR برای کتاب انگلیسی، مثلاً A2")
+def add_book_cmd(pdf: Path, slug: str, title: str, language: str, level: str | None) -> None:
+    """ثبت یک PDF (مال خودتان) به‌عنوان کتاب آماده در حالت ساده. خود PDF به git نمی‌رود."""
+    from darsamooz.ingest import add_book
+
+    settings = get_settings()
+    try:
+        chapters = add_book(
+            pdf,
+            slug=slug,
+            title=title,
+            language=language,
+            level=level,
+            settings=settings,
+        )
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"کتاب «{title}» با شناسه {slug} ثبت شد ({len(chapters)} بخش).")
+    for ch in chapters:
+        click.echo(f"  {ch.number}\t{ch.title} — {len(ch.text)} chars")
+    click.echo(f"PDF محلی: {settings.textbooks_dir / (slug + '.pdf')}")
+    click.echo(f"متن استخراج‌شده: {settings.extracted_dir}/{slug}/")
+
+
 @main.command("generate")
 @click.option("--chapter", type=int, required=True, help="Chapter number (1-5)")
 @click.option("--count", type=int, default=10, show_default=True)
@@ -683,6 +717,14 @@ def mine_web_patterns_cmd(
 @click.option("--text-file", type=click.Path(path_type=Path, exists=True), default=None, help="به‌جای --slug: یک فایل متنی UTF-8")
 @click.option("--count", type=click.IntRange(1, 20), default=5, show_default=True)
 @click.option("--difficulty", type=click.Choice(["mixed", "easy", "medium", "hard"]), default="mixed", show_default=True)
+@click.option(
+    "--language",
+    type=click.Choice(["auto", "en", "fa"], case_sensitive=False),
+    default="auto",
+    show_default=True,
+    help="زبان سؤال‌ها (auto = از روی متن یا متادیتای کتاب)",
+)
+@click.option("--level", default=None, help="سطح CEFR برای منبع انگلیسی، مثلاً A2")
 @click.option("--model", "llm_model", default=None, help="مدل (پیش‌فرض: OPENROUTER_MODEL از .env)")
 def simple_cmd(
     book_slug: str,
@@ -691,6 +733,8 @@ def simple_cmd(
     text_file: Path | None,
     count: int,
     difficulty: str,
+    language: str,
+    level: str | None,
     llm_model: str | None,
 ) -> None:
     """حالت ساده: فقط از متن سند، ۱ تا ۲ درخواست LLM، بدون وب و بدون verify."""
@@ -731,12 +775,17 @@ def simple_cmd(
             count=count,
             difficulty=difficulty,
             model=llm_model,
+            language=language,
+            level=level,
+            book_slug=None if (text_file is not None or pdf is not None) else book_slug,
         )
     except SimpleError as exc:
         raise click.ClickException(exc.message_fa) from exc
     click.echo(
         f"درخواست: {res.requested} | پذیرفته: {len(res.questions)} | ردشده: {len(res.dropped)} | "
         f"درخواست LLM: {res.llm_calls} | مدل: {res.provider}/{res.model}"
+        + (f" | زبان: {res.language}" if res.language else "")
+        + (f" | سطح: {res.level}" if res.level else "")
     )
     for d in res.dropped:
         click.echo(f"  ردشد: {d['reason']} — {d['stem']}")

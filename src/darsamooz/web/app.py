@@ -564,6 +564,8 @@ def create_app() -> FastAPI:
         chapter: Annotated[int, Form()] = 1,
         count: Annotated[int, Form()] = 5,
         difficulty: Annotated[str, Form()] = "mixed",
+        language: Annotated[str, Form()] = "auto",
+        level: Annotated[str, Form()] = "",
         text: Annotated[str, Form()] = "",
         model: Annotated[str, Form()] = "",
         file: Annotated[UploadFile | None, File()] = None,
@@ -583,6 +585,10 @@ def create_app() -> FastAPI:
             raise HTTPException(400, detail=f"تعداد سؤال باید بین ۱ و {SIMPLE_MAX_COUNT} باشد.")
         if difficulty not in VALID_DIFFICULTIES:
             raise HTTPException(400, detail="دشواری نامعتبر است.")
+        lang_in = (language or "auto").strip().lower()
+        if lang_in not in ("auto", "en", "fa"):
+            raise HTTPException(400, detail="زبان نامعتبر است.")
+        level_in = (level or "").strip() or None
         if not _simple_lock.acquire(blocking=False):
             raise HTTPException(409, detail="یک تولید دیگر در حال اجراست؛ چند لحظه صبر کنید.")
         try:
@@ -602,7 +608,10 @@ def create_app() -> FastAPI:
                         dest = uploads / f"{slug}.pdf"
                         dest.write_bytes(raw)
                         try:
-                            ingest_document_pdf(dest, slug, title=Path(fname).stem or slug, settings=settings)
+                            ingest_document_pdf(
+                            dest, slug, title=Path(fname).stem or slug,
+                            language=lang_in, level=level_in, settings=settings,
+                        )
                         except (RuntimeError, ValueError) as exc:
                             raise SimpleError("pdf", f"خواندن PDF ناموفق: {exc}", status=400) from exc
                         src_text, chap, title = load_source_text(settings, slug, None)
@@ -623,6 +632,9 @@ def create_app() -> FastAPI:
                         raise SimpleError("slug", "شناسه منبع نامعتبر.", status=400)
                     src_text, chap, title = load_source_text(settings, slug, chapter or None)
                     label = default_label(slug, chapter or None)
+                used_slug = None
+                if not (file is not None and fname) and not text.strip():
+                    used_slug = (book_slug or PHYSICS10_SLUG).strip()
                 res = generate_simple(
                     settings,
                     text=src_text,
@@ -632,6 +644,9 @@ def create_app() -> FastAPI:
                     count=count,
                     difficulty=difficulty,
                     model=(model or "").strip() or None,
+                    language=lang_in,
+                    level=level_in,
+                    book_slug=used_slug,
                 )
             except SimpleError as exc:
                 raise HTTPException(exc.status, detail=exc.message_fa) from exc
@@ -648,7 +663,8 @@ def create_app() -> FastAPI:
         questions = []
         for q in res.questions:
             d = q.model_dump(mode="json")
-            d["correct_letter"] = _OPTION_LETTERS[q.correct_index]
+            letters = ("A", "B", "C", "D") if res.language == "en" else _OPTION_LETTERS
+            d["correct_letter"] = letters[q.correct_index]
             d["source_quote"] = " / ".join(q.source_refs)
             questions.append(d)
         return {

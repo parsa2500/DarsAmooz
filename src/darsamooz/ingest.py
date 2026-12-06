@@ -9,6 +9,7 @@ import unicodedata
 from pathlib import Path
 
 from darsamooz.config import Settings, get_settings
+from darsamooz.language import detect_language, normalize_language, normalize_level, resolve_language, unit_label
 from darsamooz.models import Chapter
 
 PHYSICS10_SLUG = "physics10-riazi-110209"
@@ -34,6 +35,14 @@ _DIGIT_MAP = {
     "۸": "8",
     "۹": "9",
 }
+
+_SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$")
+
+# Line-start "Unit 12: Family" / "UNIT 1 Family" (Evolve-style English books).
+_UNIT_HEADING = re.compile(
+    r"(?:^|\f)\s*Unit\s+([0-9]{1,2})\b(?:\s*[:.\-–—]\s*|\s+)?([^\n\f]{0,80})",
+    flags=re.MULTILINE | re.IGNORECASE,
+)
 
 
 def clean_bidi(text: str) -> str:
@@ -70,12 +79,12 @@ def extract_pdf_text(pdf_path: Path, out_txt: Path | None = None) -> str:
     return cleaned
 
 
-def _normalize_chapter_num(raw: str) -> int | None:
+def _normalize_chapter_num(raw: str, *, max_n: int = 20) -> int | None:
     chars = "".join(_DIGIT_MAP.get(c, c) for c in raw.strip())
     if not chars.isdigit():
         return None
     n = int(chars)
-    if 1 <= n <= 20:
+    if 1 <= n <= max_n:
         return n
     return None
 
@@ -126,6 +135,96 @@ def split_chapters(text: str, titles: list[tuple[int, str]] | None = None) -> li
     return chapters
 
 
+def _clean_heading_title(raw: str, number: int, *, kind: str) -> str:
+    title = (raw or "").strip()
+    title = re.sub(r"\s+\d{1,4}\s*$", "", title).strip()
+    title = re.sub(r"\s{2,}", " ", title)
+    if not title or len(title) < 2:
+        return f"Unit {number}" if kind == "unit" else f"فصل {number}"
+    if kind == "unit" and not re.match(r"(?i)unit\b", title):
+        return f"Unit {number} — {title}"
+    return title
+
+
+def _heading_passes(matches: list[tuple[int, int, str]]) -> list[dict[int, tuple[int, str]]]:
+    """Group heading hits into passes (table of contents vs. body)."""
+    passes: list[dict[int, tuple[int, str]]] = []
+    current: dict[int, tuple[int, str]] = {}
+    for num, pos, title in matches:
+        if num in current:
+            passes.append(current)
+            current = {}
+        current[num] = (pos, title)
+    if current:
+        passes.append(current)
+    return passes
+
+
+def _best_heading_pass(passes: list[dict[int, tuple[int, str]]]) -> dict[int, tuple[int, str]]:
+    def score(p: dict[int, tuple[int, str]]) -> tuple[int, int]:
+        positions = [v[0] for v in p.values()]
+        span = (max(positions) - min(positions)) if positions else 0
+        return (len(p), span)
+
+    return max(passes, key=score)
+
+
+def _chapters_from_starts(
+    text: str, starts: dict[int, tuple[int, str]]
+) -> list[Chapter]:
+    nums = sorted(starts.keys())
+    chapters: list[Chapter] = []
+    for i, num in enumerate(nums):
+        start, title = starts[num]
+        end = starts[nums[i + 1]][0] if i + 1 < len(nums) else len(text)
+        if end <= start:
+            end = len(text)
+        body = text[start:end].strip()
+        chapters.append(
+            Chapter(number=num, title=title, start_char=start, end_char=end, text=body)
+        )
+    return chapters
+
+
+def split_units(text: str, fallback_title: str = "Book") -> list[Chapter]:
+    """Split an English textbook on 'Unit N' headings (e.g. Cambridge Evolve)."""
+    matches: list[tuple[int, int, str]] = []
+    for m in _UNIT_HEADING.finditer(text):
+        n = _normalize_chapter_num(m.group(1), max_n=24)
+        if n is None:
+            continue
+        title = _clean_heading_title(m.group(2) or "", n, kind="unit")
+        matches.append((n, m.start(), title))
+    if not matches:
+        body = text.strip()
+        if not body:
+            raise ValueError("متن قابل استخراج از PDF خالی است.")
+        return [
+            Chapter(
+                number=1,
+                title=fallback_title or "Book",
+                start_char=0,
+                end_char=len(text),
+                text=body,
+            )
+        ]
+    starts = _best_heading_pass(_heading_passes(matches))
+    if len(starts) < 2:
+        body = text.strip()
+        if not body:
+            raise ValueError("متن قابل استخراج از PDF خالی است.")
+        return [
+            Chapter(
+                number=1,
+                title=fallback_title or "Book",
+                start_char=0,
+                end_char=len(text),
+                text=body,
+            )
+        ]
+    return _chapters_from_starts(text, starts)
+
+
 def split_chapters_generic(text: str, fallback_title: str = "سند") -> list[Chapter]:
     """
     Split arbitrary textbook-like PDF text into chapters.
@@ -139,10 +238,7 @@ def split_chapters_generic(text: str, fallback_title: str = "سند") -> list[Ch
         n = _normalize_chapter_num(m.group(1))
         if n is None or n in starts:
             continue
-        title = (m.group(2) or "").strip()
-        title = re.sub(r"\s+\d{1,4}\s*$", "", title).strip()
-        if not title or len(title) < 2:
-            title = f"فصل {n}"
+        title = _clean_heading_title(m.group(2) or "", n, kind="chapter")
         starts[n] = (m.start(), title)
 
     if len(starts) < 2:
@@ -158,19 +254,39 @@ def split_chapters_generic(text: str, fallback_title: str = "سند") -> list[Ch
                 text=body,
             )
         ]
+    return _chapters_from_starts(text, starts)
 
-    nums = sorted(starts.keys())
-    chapters: list[Chapter] = []
-    for i, num in enumerate(nums):
-        start, title = starts[num]
-        end = starts[nums[i + 1]][0] if i + 1 < len(nums) else len(text)
-        if end <= start:
-            end = len(text)
-        body = text[start:end].strip()
-        chapters.append(
-            Chapter(number=num, title=title, start_char=start, end_char=end, text=body)
+
+def split_document(
+    text: str,
+    fallback_title: str = "سند",
+    language: str | None = None,
+) -> list[Chapter]:
+    """Choose Unit N vs فصل N splitting from language / what the text actually contains."""
+    lang = language if language in ("en", "fa") else detect_language(text)
+    if lang == "en":
+        units = split_units(text, fallback_title=fallback_title)
+        if len(units) >= 2:
+            return units
+        # An English book with no Unit markers: maybe it still has فصل, otherwise one part.
+        chapters = split_chapters_generic(text, fallback_title=fallback_title)
+        return units if len(units) >= len(chapters) and units[0].title != (fallback_title or "Book") else chapters
+    chapters = split_chapters_generic(text, fallback_title=fallback_title)
+    if len(chapters) >= 2:
+        return chapters
+    units = split_units(text, fallback_title=fallback_title)
+    return units if len(units) >= 2 else chapters
+
+
+def assert_extractable_text(text: str, *, min_letters: int = 200) -> None:
+    """Raise if pdftotext produced almost no letters (typical of scanned image PDFs)."""
+    letters = sum(1 for c in text or '' if c.isalpha())
+    if letters < min_letters:
+        raise ValueError(
+            'از این PDF متن قابل استفاده‌ای استخراج نشد. '
+            'احتمالاً فایل اسکن‌شده (تصویری) است و pdftotext نمی‌تواند متنش را بخواند. '
+            'یک نسخه با متن قابل انتخاب بدهید.'
         )
-    return chapters
 
 
 def make_document_slug(filename: str) -> str:
@@ -193,16 +309,28 @@ def write_book_meta(
     chapters: list[Chapter],
     source_filename: str | None = None,
     kind: str = "uploaded",
+    language: str = "fa",
+    level: str | None = None,
     settings: Settings | None = None,
 ) -> Path:
     settings = settings or get_settings()
     path = book_meta_path(book_slug, settings)
     path.parent.mkdir(parents=True, exist_ok=True)
+    lang = normalize_language(language)
+    if lang == "auto":
+        sample = " ".join(c.text[:2000] for c in chapters[:3])
+        lang = detect_language(sample)
+    try:
+        level_n = normalize_level(level)
+    except ValueError:
+        level_n = None
     payload = {
         "book_slug": book_slug,
         "title": title,
         "kind": kind,
         "source_filename": source_filename,
+        "language": lang,
+        "level": level_n,
         "chapters": [{"number": c.number, "title": c.title} for c in chapters],
     }
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -228,11 +356,12 @@ def chapter_title_for(
             if n == chapter_num:
                 return t
     meta = read_book_meta(book_slug, settings)
+    lang = (meta or {}).get("language") or "fa"
     if meta:
         for c in meta.get("chapters") or []:
             if int(c.get("number", -1)) == chapter_num:
-                return str(c.get("title") or f"فصل {chapter_num}")
-    return f"فصل {chapter_num}"
+                return str(c.get("title") or unit_label(chapter_num, lang))
+    return unit_label(chapter_num, lang)
 
 
 def list_book_chapters(
@@ -257,6 +386,21 @@ def list_book_chapters(
     return [{"number": c.number, "title": c.title} for c in chapters]
 
 
+def _source_dict(meta: dict, book_slug: str) -> dict:
+    return {
+        "book_slug": book_slug,
+        "title": meta.get("title") or book_slug,
+        "kind": meta.get("kind") or "uploaded",
+        "source_filename": meta.get("source_filename"),
+        "language": meta.get("language") or "fa",
+        "level": meta.get("level"),
+        "chapters": [
+            {"number": int(c["number"]), "title": c["title"]}
+            for c in (meta.get("chapters") or [])
+        ],
+    }
+
+
 def list_document_sources(settings: Settings | None = None) -> list[dict]:
     """Built-in Physics 10 plus any uploaded docs with meta.json."""
     settings = settings or get_settings()
@@ -265,6 +409,8 @@ def list_document_sources(settings: Settings | None = None) -> list[dict]:
             "book_slug": PHYSICS10_SLUG,
             "title": "فیزیک (۱) — پایه دهم",
             "kind": "builtin",
+            "language": "fa",
+            "level": None,
             "chapters": [{"number": n, "title": t} for n, t in PHYSICS10_CHAPTERS],
         }
     ]
@@ -277,18 +423,7 @@ def list_document_sources(settings: Settings | None = None) -> list[dict]:
         meta = read_book_meta(child.name, settings)
         if not meta:
             continue
-        sources.append(
-            {
-                "book_slug": child.name,
-                "title": meta.get("title") or child.name,
-                "kind": meta.get("kind") or "uploaded",
-                "source_filename": meta.get("source_filename"),
-                "chapters": [
-                    {"number": int(c["number"]), "title": c["title"]}
-                    for c in (meta.get("chapters") or [])
-                ],
-            }
-        )
+        sources.append(_source_dict(meta, child.name))
     return sources
 
 
@@ -332,6 +467,7 @@ def ingest_pdf(
         chapters=chapters,
         source_filename=Path(pdf_path).name,
         kind="builtin",
+        language="fa",
         settings=settings,
     )
     return chapters
@@ -342,6 +478,9 @@ def ingest_document_pdf(
     book_slug: str,
     *,
     title: str | None = None,
+    language: str = "auto",
+    level: str | None = None,
+    kind: str = "uploaded",
     settings: Settings | None = None,
 ) -> tuple[list[Chapter], dict[int, int]]:
     """
@@ -354,18 +493,63 @@ def ingest_document_pdf(
     pdf_path = Path(pdf_path)
     display_title = title or Path(pdf_path).stem or "سند"
     out_txt = settings.extracted_dir / f"{book_slug}.txt"
-    text = extract_pdf_text(pdf_path, out_txt)
-    chapters = split_chapters_generic(text, fallback_title=display_title)
+    text = extract_pdf_text(pdf_path)
+    assert_extractable_text(text)
+    out_txt.parent.mkdir(parents=True, exist_ok=True)
+    out_txt.write_text(text, encoding='utf-8')
+    lang = resolve_language(language, text)
+    try:
+        level_n = normalize_level(level)
+    except ValueError as exc:
+        raise ValueError(f"سطح نامعتبر است: {level}") from exc
+    chapters = split_document(text, fallback_title=display_title, language=lang)
     section_counts = _write_chapter_artifacts(chapters, book_slug, settings)
     write_book_meta(
         book_slug,
         title=display_title,
         chapters=chapters,
         source_filename=pdf_path.name,
-        kind="uploaded",
+        kind=kind,
+        language=lang,
+        level=level_n,
         settings=settings,
     )
     return chapters, section_counts
+
+
+def add_book(
+    pdf_path: Path,
+    *,
+    slug: str,
+    title: str,
+    language: str = "auto",
+    level: str | None = None,
+    settings: Settings | None = None,
+) -> list[Chapter]:
+    """Register a user-supplied PDF as a named book (PDF copied into textbooks_dir)."""
+    settings = settings or get_settings()
+    pdf_path = Path(pdf_path)
+    if not pdf_path.is_file():
+        raise FileNotFoundError(pdf_path)
+    slug = (slug or "").strip()
+    if not _SLUG_RE.fullmatch(slug):
+        raise ValueError("شناسه کتاب نامعتبر است. فقط حروف، رقم، نقطه، خط تیره و زیرخط.")
+    if slug == PHYSICS10_SLUG:
+        raise ValueError("این شناسه برای کتاب فیزیک دهم رزرو شده است.")
+    settings.textbooks_dir.mkdir(parents=True, exist_ok=True)
+    dest = Path(settings.textbooks_dir) / f"{slug}.pdf"
+    if pdf_path.resolve() != dest.resolve():
+        shutil.copy2(pdf_path, dest)
+    chapters, _ = ingest_document_pdf(
+        dest,
+        slug,
+        title=title,
+        language=language,
+        level=level,
+        kind="book",
+        settings=settings,
+    )
+    return chapters
 
 
 def load_extracted_chapters(
@@ -375,9 +559,10 @@ def load_extracted_chapters(
     settings = settings or get_settings()
     title_by_num: dict[int, str] = {}
     meta = read_book_meta(book_slug, settings)
+    lang = (meta or {}).get("language") or ("fa" if book_slug == PHYSICS10_SLUG else "fa")
     if meta and meta.get("chapters"):
         for c in meta["chapters"]:
-            title_by_num[int(c["number"])] = str(c.get("title") or f"فصل {c['number']}")
+            title_by_num[int(c["number"])] = str(c.get("title") or unit_label(int(c["number"]), lang))
     elif book_slug == PHYSICS10_SLUG:
         title_by_num = {n: t for n, t in PHYSICS10_CHAPTERS}
 
@@ -396,7 +581,7 @@ def load_extracted_chapters(
         if not p.exists():
             continue
         text = p.read_text(encoding="utf-8")
-        title = title_by_num.get(num, f"فصل {num}")
+        title = title_by_num.get(num, unit_label(num, lang))
         chapters.append(
             Chapter(
                 number=num,
@@ -412,5 +597,5 @@ def load_extracted_chapters(
             raw = full.read_text(encoding="utf-8")
             if book_slug == PHYSICS10_SLUG:
                 return split_chapters(raw)
-            return split_chapters_generic(raw, fallback_title=book_slug)
+            return split_document(raw, fallback_title=book_slug, language=lang)
     return chapters

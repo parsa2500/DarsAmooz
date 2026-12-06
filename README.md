@@ -37,11 +37,19 @@ python scripts/download_physics10.py
 جست‌وجوی وب، بستهٔ الگو، تشخیص موضوع، verify، quality review و balance در این حالت **اجرا نمی‌شوند**.
 خروجی‌ها در `data/exports/simple-…` ذخیره می‌شوند و وضعیتشان «در انتظار بازبینی» است (جواب را مدل دوم تأیید نکرده).
 
-- وب: سند را انتخاب کنید (کتاب/جزوهٔ آماده + فصل، یا بارگذاری PDF/txt، یا چسباندن متن) ← تعداد و دشواری ← «ساخت تست».
-- خط فرمان:
+- وب: سند را انتخاب کنید (کتاب/جزوهٔ آماده + فصل یا یونیت، یا بارگذاری PDF/txt، یا چسباندن متن) ← تعداد، دشواری، زبان و سطح CEFR ← «ساخت تست».
+  برای کتاب انگلیسی (مثلاً Evolve 2 در سطح A2) سؤال‌ها، گزینه‌ها و توضیح به انگلیسی و در همان سطح ساخته می‌شوند.
+- ثبت کتاب از روی PDF خودتان (خود فایل PDF به git نمی‌رود):
+
+```powershell
+.\.venv\Scripts\python.exe -m darsamooz.cli add-book --pdf "D:\path\Evolve2.pdf" --slug evolve2 --title "Evolve 2" --language en --level A2
+```
+
+- خط فرمان حالت ساده:
 
 ```powershell
 .\.venv\Scripts\python.exe -m darsamooz.cli simple --slug physics10-riazi-110209 --chapter 1 --count 5
+.\.venv\Scripts\python.exe -m darsamooz.cli simple --slug evolve2 --chapter 1 --count 5 --language en --level A2
 .\.venv\Scripts\python.exe -m darsamooz.cli simple --pdf "D:\path\jozve.pdf" --count 10 --difficulty medium
 .\.venv\Scripts\python.exe -m darsamooz.cli simple --text-file jozve.txt --count 5
 ```
@@ -144,7 +152,7 @@ Install web extras (`pip install -e ".[web]"`), then run `scripts\launch.bat` (o
 
 ### Simple mode (default)
 
-The web UI opens in simple mode: document text -> chunk -> 1 LLM call per ~5 questions (max 2) -> local checks only (JSON shape, 4 distinct options, valid answer index, source quote present in the text) -> json/csv/md. No web search, patterns, verify or fallback. CLI: `darsamooz simple --slug physics10-riazi-110209 --chapter 1 --count 5`. The full pipeline stays at `/advanced` and `generate`.
+The web UI opens in simple mode: document text -> chunk -> 1 LLM call per ~5 questions (max 2) -> local checks only (JSON shape, 4 distinct options, valid answer index, source quote present in the text) -> json/csv/md. No web search, patterns, verify or fallback. Language is auto-detected (`--language en|fa`, default auto). English sources get English items constrained to a CEFR `--level` (Evolve 2 = A2) and typical EFL item types. Register a user PDF with `darsamooz add-book --pdf <path> --slug evolve2 --title "Evolve 2" --language en --level A2` (the PDF itself is gitignored). CLI: `darsamooz simple --slug physics10-riazi-110209 --chapter 1 --count 5`. The full pipeline stays at `/advanced` and `generate`.
 
 ### Pipeline
 1. **Ingest** — `pdftotext` (poppler) → cleaned Persian text → chapter split  

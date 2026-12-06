@@ -32,3 +32,5 @@ textarea { resize:vertical; }
 .opts li.ok { color:var(--teal); font-weight:700; }
 .qmeta { font-size:.85rem; color:#4b6a70; }
 .quote { font-size:.85rem; color:#4b6a70; border-right:3px solid var(--line); padding-right:8px; margin-top:6px; }
+
+.qlist.ltr { direction: ltr; text-align: left; }

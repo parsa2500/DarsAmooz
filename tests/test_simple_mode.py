@@ -263,3 +263,118 @@ def test_web_simple_all_dropped_is_422(web, monkeypatch):
 def test_web_simple_validation(web):
     assert web.post("/api/simple/generate", data={"text": TEXT, "count": "0"}).status_code == 400
     assert web.post("/api/simple/generate", data={"text": TEXT, "difficulty": "x"}).status_code == 400
+
+
+EN_TEXT = (
+    "Anna lives in a small town with her parents. She usually gets up at seven o'clock "
+    "and has breakfast with her family. Then she walks to school. Her best friend is Maya. "
+    "They often talk about music after class. On Saturdays Anna helps her mother at the market. "
+) * 4
+
+EN_OK1 = {
+    "stem": "What time does Anna usually get up?",
+    "options": ["At six o'clock", "At seven o'clock", "At eight o'clock", "At nine o'clock"],
+    "correct_index": 1,
+    "explanation": "The text says she usually gets up at seven o'clock.",
+    "difficulty": "easy",
+    "item_type": "reading",
+    "source_quote": "She usually gets up at seven o'clock and has breakfast with her family.",
+}
+EN_OK2 = {
+    "stem": "Anna _____ to school.",
+    "options": ["drives", "flies", "walks", "runs"],
+    "correct_index": 2,
+    "explanation": "The text says she walks to school.",
+    "difficulty": "easy",
+    "item_type": "grammar_gap",
+    "source_quote": "Then she walks to school. Her best friend is Maya.",
+}
+
+
+def test_english_local_checks_accept_english_and_keep_quote():
+    from darsamooz.simple import build_system_prompt, run_simple
+
+    system = build_system_prompt("en", "A2")
+    assert "CEFR A2" in system and "EFL" in system and "grammar gap-fill" in system
+    llm = MockLLM({"questions": [EN_OK1, EN_OK2, Q_OK1]})
+    res = run_simple(EN_TEXT, provider=llm, count=5, language="en", level="A2", rng=random.Random(1))
+    assert llm.calls == 1 and res.language == "en" and res.level == "A2"
+    assert len(res.questions) == 2
+    stems = {q.stem for q in res.questions}
+    assert EN_OK1["stem"] in stems and EN_OK2["stem"] in stems
+    assert any("efl:reading" in q.tags for q in res.questions)
+    assert any("efl:grammar_gap" in q.tags for q in res.questions)
+    # Persian-only item must be dropped by the English language check
+    assert any("English" in d["reason"] or "Persian" in d["reason"] for d in res.dropped)
+
+
+def test_english_bad_quote_still_dropped():
+    bad = {**EN_OK1, "stem": "A question with a fake quote?", "source_quote": "This sentence is not in the passage at all"}
+    llm = MockLLM({"questions": [bad]})
+    res = run_simple(EN_TEXT, provider=llm, count=1, language="en", level="A2")
+    assert res.questions == [] and res.dropped
+
+
+def test_cli_simple_english_text_file(tmp_path, monkeypatch):
+    from darsamooz import cli
+
+    s = _settings(tmp_path)
+    monkeypatch.setattr(cli, "get_settings", lambda: s)
+    llm = MockLLM({"questions": [EN_OK1, EN_OK2]})
+    monkeypatch.setattr("darsamooz.simple.primary_provider", lambda *a, **k: llm)
+    f = tmp_path / "unit1.txt"
+    f.write_text(EN_TEXT, encoding="utf-8")
+    out = CliRunner().invoke(
+        cli.main,
+        ["simple", "--text-file", str(f), "--count", "2", "--language", "en", "--level", "A2"],
+    )
+    assert out.exit_code == 0, out.output
+    assert "پذیرفته: 2" in out.output
+    assert llm.calls == 1
+
+
+def test_cli_add_book(tmp_path, monkeypatch):
+    from darsamooz import cli
+    from darsamooz.ingest import read_book_meta
+
+    s = _settings(tmp_path)
+    s.extracted_dir.mkdir(parents=True)
+    s.textbooks_dir.mkdir(parents=True)
+    monkeypatch.setattr(cli, "get_settings", lambda: s)
+    pdf = tmp_path / "book.pdf"
+    pdf.write_bytes(b"%PDF-1.4 fake")
+    body = (
+        "Contents\nUnit 1 Family\nUnit 2 Work\n"
+        "\fUnit 1 Family\nAnna lives in a small town with her parents. " + ("She gets up early. " * 50)
+        + "\fUnit 2 Work\nTom works in an office in the city. " + ("He starts work at nine. " * 50)
+    )
+
+    def fake_extract(path, out_txt=None):
+        if out_txt:
+            Path(out_txt).parent.mkdir(parents=True, exist_ok=True)
+            Path(out_txt).write_text(body, encoding="utf-8")
+        return body
+
+    monkeypatch.setattr("darsamooz.ingest.extract_pdf_text", fake_extract)
+    out = CliRunner().invoke(
+        cli.main,
+        ["add-book", "--pdf", str(pdf), "--slug", "evolve2", "--title", "Evolve 2", "--language", "en", "--level", "A2"],
+    )
+    assert out.exit_code == 0, out.output
+    assert "Unit 1" in out.output and "Unit 2" in out.output
+    meta = read_book_meta("evolve2", s)
+    assert meta["language"] == "en" and meta["level"] == "A2" and len(meta["chapters"]) == 2
+
+
+def test_web_simple_english(web, monkeypatch):
+    llm = MockLLM({"questions": [EN_OK1, EN_OK2]})
+    monkeypatch.setattr("darsamooz.simple.primary_provider", lambda *a, **k: llm)
+    r = web.post(
+        "/api/simple/generate",
+        data={"text": EN_TEXT, "count": "2", "difficulty": "mixed", "language": "en", "level": "A2"},
+    )
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["summary"]["language"] == "en" and d["summary"]["level"] == "A2"
+    assert d["questions"][0]["correct_letter"] in ("A", "B", "C", "D")
+    assert llm.calls == 1

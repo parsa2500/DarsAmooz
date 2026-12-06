@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>درس‌آموز — حالت ساده</title>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/simple.css?v=1" />
+  <link rel="stylesheet" href="/static/simple.css?v=2" />
 </head>
 <body>
   <div class="wrap">
@@ -32,7 +32,7 @@
         <div id="mode-existing" class="mode">
           <div class="row">
             <label class="field"><span>منبع</span><select id="source"></select></label>
-            <label class="field"><span>فصل</span><select id="chapter"></select></label>
+            <label class="field"><span>فصل / یونیت</span><select id="chapter"></select></label>
           </div>
         </div>
         <div id="mode-upload" class="mode hidden">
@@ -62,8 +62,26 @@
               <option value="hard">سخت</option>
             </select>
           </label>
+          <label class="field"><span>زبان</span>
+            <select id="language">
+              <option value="auto">خودکار</option>
+              <option value="fa">فارسی</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label class="field"><span>سطح (CEFR)</span>
+            <select id="level">
+              <option value="">از روی کتاب / متن</option>
+              <option value="A1">A1</option>
+              <option value="A2">A2</option>
+              <option value="B1">B1</option>
+              <option value="B2">B2</option>
+              <option value="C1">C1</option>
+              <option value="C2">C2</option>
+            </select>
+          </label>
         </div>
-        <p class="hint">برای ۵ سؤال فقط ۱ درخواست به مدل می‌رود و برای ۱۰ سؤال ۲ درخواست. سهمیهٔ رایگان OpenRouter روزی ۵۰ درخواست است.</p>
+        <p class="hint">برای کتاب انگلیسی، سطح CEFR واژگان و دستور را محدود می‌کند (مثلاً Evolve 2 = A2). برای کتاب فارسی همان دشواری قبلی کافی است. برای ۵ سؤال فقط ۱ درخواست به مدل می‌رود. سهمیهٔ رایگان OpenRouter روزی ۵۰ درخواست است.</p>
       </fieldset>
 
       <button id="go" type="submit" class="primary">ساخت تست</button>
@@ -81,6 +99,6 @@
       <ol id="qlist" class="qlist"></ol>
     </section>
   </div>
-  <script src="/static/simple.js?v=1" defer></script>
+  <script src="/static/simple.js?v=2" defer></script>
 </body>
 </html>

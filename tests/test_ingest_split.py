@@ -98,3 +98,117 @@ def test_ingest_document_pdf_with_mocked_extract(tmp_path, monkeypatch):
     assert meta["kind"] == "uploaded"
     assert len(meta["chapters"]) == 2
     assert (settings.extracted_dir / "doc-sample-test1234-ch1.txt").is_file()
+
+
+def _evolve_like_text() -> str:
+    toc = "Contents\nUnit 1 Family\nUnit 2 Work\nUnit 3 Food\n"
+    u1 = "Unit 1 Family\nAnna lives in a small town with her parents. " + ("She gets up early every day. " * 40)
+    u2 = "Unit 2 Work\nTom works in an office in the city. " + ("He starts work at nine. " * 40)
+    u3 = "Unit 3 Food\nI like pizza but I don't like spicy food. " + ("We cook dinner at home. " * 40)
+    return toc + "\f" + u1 + "\f" + u2 + "\f" + u3
+
+
+def test_split_units_skips_toc_and_keeps_bodies():
+    from darsamooz.ingest import split_units
+
+    chs = split_units(_evolve_like_text(), fallback_title="Evolve 2")
+    assert [c.number for c in chs] == [1, 2, 3]
+    assert "Family" in chs[0].title
+    assert "Work" in chs[1].title
+    assert "Food" in chs[2].title
+    assert "Anna lives in a small town" in chs[0].text
+    assert "Tom works in an office" in chs[1].text
+    assert "Tom works in an office" not in chs[0].text
+    assert "I like pizza" in chs[2].text
+    assert all(len(c.text) > 80 for c in chs)
+
+
+def test_split_document_english_uses_units():
+    from darsamooz.ingest import split_document
+
+    chs = split_document(_evolve_like_text(), fallback_title="Evolve 2", language="en")
+    assert len(chs) == 3
+    assert chs[0].number == 1
+
+
+def test_add_book_writes_language_and_level(tmp_path, monkeypatch):
+    from darsamooz.config import Settings
+    from darsamooz.ingest import PHYSICS10_SLUG, add_book, read_book_meta
+
+    settings = Settings(
+        data_dir=tmp_path / "data",
+        textbooks_dir=tmp_path / "data" / "textbooks",
+        uploads_dir=tmp_path / "data" / "uploads",
+        extracted_dir=tmp_path / "data" / "extracted",
+        exports_dir=tmp_path / "data" / "exports",
+        manifests_dir=tmp_path / "data" / "manifests",
+    )
+    settings.extracted_dir.mkdir(parents=True)
+    settings.textbooks_dir.mkdir(parents=True)
+
+    src = tmp_path / "evolve2.pdf"
+    src.write_bytes(b"%PDF-1.4 fake")
+    body = _evolve_like_text()
+
+    def fake_extract(path, out_txt=None):
+        if out_txt:
+            Path(out_txt).parent.mkdir(parents=True, exist_ok=True)
+            Path(out_txt).write_text(body, encoding="utf-8")
+        return body
+
+    monkeypatch.setattr("darsamooz.ingest.extract_pdf_text", fake_extract)
+
+    chapters = add_book(
+        src,
+        slug="evolve2",
+        title="Evolve 2",
+        language="en",
+        level="A2",
+        settings=settings,
+    )
+    assert len(chapters) == 3
+    assert (settings.textbooks_dir / "evolve2.pdf").is_file()
+    meta = read_book_meta("evolve2", settings)
+    assert meta["language"] == "en"
+    assert meta["level"] == "A2"
+    assert meta["title"] == "Evolve 2"
+    assert meta["kind"] == "book"
+    assert len(meta["chapters"]) == 3
+
+    try:
+        add_book(src, slug=PHYSICS10_SLUG, title="X", settings=settings)
+        assert False, "reserved slug should fail"
+    except ValueError:
+        pass
+
+
+def test_add_book_rejects_image_only_pdf(tmp_path, monkeypatch):
+    from darsamooz.config import Settings
+    from darsamooz.ingest import add_book
+
+    settings = Settings(
+        data_dir=tmp_path / 'data',
+        textbooks_dir=tmp_path / 'data' / 'textbooks',
+        uploads_dir=tmp_path / 'data' / 'uploads',
+        extracted_dir=tmp_path / 'data' / 'extracted',
+        exports_dir=tmp_path / 'data' / 'exports',
+        manifests_dir=tmp_path / 'data' / 'manifests',
+    )
+    settings.extracted_dir.mkdir(parents=True)
+    settings.textbooks_dir.mkdir(parents=True)
+    src = tmp_path / 'scan.pdf'
+    src.write_bytes(b'%PDF-1.4 fake')
+
+    def fake_extract(path, out_txt=None):
+        body = ('\f' * 40) + 'www.example.com\n'
+        if out_txt:
+            Path(out_txt).parent.mkdir(parents=True, exist_ok=True)
+            Path(out_txt).write_text(body, encoding='utf-8')
+        return body
+
+    monkeypatch.setattr('darsamooz.ingest.extract_pdf_text', fake_extract)
+    try:
+        add_book(src, slug='scannedbook', title='Scan', language='en', level='A2', settings=settings)
+        raise AssertionError('expected ValueError')
+    except ValueError as exc:
+        assert 'اسکن' in str(exc) or 'متن' in str(exc)

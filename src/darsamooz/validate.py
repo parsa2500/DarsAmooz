@@ -8,6 +8,7 @@ from darsamooz.balance import (
     looks_like_soft_hard,
     normalize_pattern_token,
 )
+from darsamooz.language import has_latin, has_persian, normalize_language
 from darsamooz.models import Difficulty, Question, QuestionPattern
 
 _ARABIC_DIACRITICS = re.compile(r"[\u064B-\u065F\u0670]")
@@ -68,6 +69,23 @@ def any_quote_grounded(refs: list[str], unit_text: str) -> bool:
     return any(quote_in_source(str(r), unit_text) for r in refs if str(r).strip())
 
 
+def _check_item_language(stem: str, explanation: str, language: str) -> None:
+    """Require the item to be written in the requested language."""
+    lang = normalize_language(language)
+    if lang == "auto":
+        lang = "en" if has_latin(stem) and not has_persian(stem) else "fa"
+    if lang == "en":
+        if not has_latin(stem):
+            raise ValueError("stem must contain English text")
+        if not has_latin(explanation):
+            raise ValueError("explanation must contain English text")
+        return
+    if not has_persian(stem):
+        raise ValueError("stem must contain Persian text")
+    if not has_persian(explanation):
+        raise ValueError("explanation must contain Persian text")
+
+
 def validate_question_dict(
     raw: dict,
     *,
@@ -76,6 +94,7 @@ def validate_question_dict(
     qid: str,
     unit_text: str | None = None,
     require_grounding: bool = False,
+    language: str = "fa",
 ) -> Question:
     options = raw.get("options") or raw.get("choices")
     if isinstance(options, dict):
@@ -110,11 +129,7 @@ def validate_question_dict(
         raise ValueError("exactly 4 options required")
     if correct is None:
         raise ValueError("correct_index missing")
-    # Require Persian in stem/explanation for Iranian تست items
-    if not any("\u0600" <= c <= "\u06FF" for c in stem):
-        raise ValueError("stem must contain Persian text")
-    if not any("\u0600" <= c <= "\u06FF" for c in explanation):
-        raise ValueError("explanation must contain Persian text")
+    _check_item_language(stem, explanation, language)
 
     pattern_raw = raw.get("pattern") or raw.get("question_pattern") or "mafhumi"
     try:
@@ -173,6 +188,7 @@ def validate_batch(
     id_prefix: str,
     unit_text: str | None = None,
     require_grounding: bool = False,
+    language: str = "fa",
 ) -> list[Question]:
     out: list[Question] = []
     for i, raw in enumerate(items, start=1):
@@ -185,6 +201,7 @@ def validate_batch(
                 qid=qid,
                 unit_text=unit_text,
                 require_grounding=require_grounding,
+                language=language,
             )
         )
     return out

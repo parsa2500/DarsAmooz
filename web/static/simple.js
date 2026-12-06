@@ -1,6 +1,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
-  const LETTERS = ["الف", "ب", "ج", "د"];
+  const LETTERS_FA = ["الف", "ب", "ج", "د"];
+  const LETTERS_EN = ["A", "B", "C", "D"];
   const DIFF = { easy: "آسان", medium: "متوسط", hard: "سخت" };
   let meta = null;
 
@@ -8,8 +9,23 @@
   function setError(msg) { $("error").textContent = msg || ""; show($("error"), !!msg); }
   function mode() { return document.querySelector('input[name="mode"]:checked').value; }
 
+  function selectedSource() {
+    return (meta && meta.sources || []).find((s) => s.book_slug === $("source").value) || null;
+  }
+
+  function applySourceDefaults() {
+    const src = selectedSource();
+    if (src && (src.language === "en" || src.language === "fa")) {
+      $("language").value = src.language;
+    } else {
+      $("language").value = "auto";
+    }
+    const lvl = src && src.level ? String(src.level).toUpperCase() : "";
+    $("level").value = ["A1", "A2", "B1", "B2", "C1", "C2"].includes(lvl) ? lvl : "";
+  }
+
   function fillChapters() {
-    const src = (meta.sources || []).find((s) => s.book_slug === $("source").value);
+    const src = selectedSource();
     const sel = $("chapter");
     sel.innerHTML = "";
     const all = document.createElement("option");
@@ -23,6 +39,7 @@
       sel.appendChild(o);
     });
     if (src && src.chapters.length) sel.value = String(src.chapters[0].number);
+    applySourceDefaults();
   }
 
   async function loadMeta() {
@@ -38,7 +55,9 @@
     (meta.sources || []).forEach((s) => {
       const o = document.createElement("option");
       o.value = s.book_slug;
-      o.textContent = s.title;
+      const bits = [s.title];
+      if (s.level) bits.push(s.level);
+      o.textContent = bits.join(" — ");
       sel.appendChild(o);
     });
     sel.value = meta.default_book_slug;
@@ -50,9 +69,13 @@
 
   function renderResult(data) {
     const s = data.summary;
+    const lang = s.language || "fa";
+    const letters = lang === "en" ? LETTERS_EN : LETTERS_FA;
     $("summary").textContent =
       `درخواست: ${s.requested} | پذیرفته: ${s.accepted} | ردشده در بررسی محلی: ${s.dropped} | ` +
       `درخواست به مدل: ${s.llm_calls} | مدل: ${s.provider}/${s.model}` +
+      (s.language ? ` | زبان: ${s.language}` : "") +
+      (s.level ? ` | سطح: ${s.level}` : "") +
       (s.errors && s.errors.length ? ` | هشدار: ${s.errors.join(" ")}` : "");
     const dl = $("downloads");
     dl.innerHTML = "";
@@ -64,6 +87,7 @@
     });
     const list = $("qlist");
     list.innerHTML = "";
+    list.classList.toggle("ltr", lang === "en");
     data.questions.forEach((q) => {
       const li = document.createElement("li");
       const stem = document.createElement("p");
@@ -73,13 +97,15 @@
       ul.className = "opts";
       q.options.forEach((o, i) => {
         const oi = document.createElement("li");
-        oi.textContent = `${LETTERS[i]}) ${o}`;
+        const letter = q.correct_letter && i === q.correct_index ? q.correct_letter : letters[i];
+        oi.textContent = `${letters[i]}) ${o}`;
         if (i === q.correct_index) oi.className = "ok";
         ul.appendChild(oi);
       });
       const ex = document.createElement("div");
       ex.className = "qmeta";
-      ex.textContent = `پاسخ: ${LETTERS[q.correct_index]} — ${q.explanation} (${DIFF[q.difficulty] || q.difficulty})`;
+      const mark = q.correct_letter || letters[q.correct_index];
+      ex.textContent = `پاسخ: ${mark} — ${q.explanation} (${DIFF[q.difficulty] || q.difficulty})`;
       const quote = document.createElement("div");
       quote.className = "quote";
       quote.textContent = `نقل از متن: «${q.source_quote}»`;
@@ -108,6 +134,8 @@
     }
     fd.append("count", $("count").value || "5");
     fd.append("difficulty", $("difficulty").value);
+    fd.append("language", $("language").value || "auto");
+    if ($("level").value) fd.append("level", $("level").value);
     $("go").disabled = true;
     $("status").textContent = "در حال ساخت تست… (۱ تا ۲ درخواست به مدل؛ ممکن است تا دو دقیقه طول بکشد)";
     show($("status"), true);
