@@ -212,3 +212,56 @@ def test_add_book_rejects_image_only_pdf(tmp_path, monkeypatch):
         raise AssertionError('expected ValueError')
     except ValueError as exc:
         assert 'اسکن' in str(exc) or 'متن' in str(exc)
+
+
+def test_split_english_chapters_skips_toc_and_answer_keys():
+    from darsamooz.ingest import split_document, split_english_chapters
+
+    toc = (
+        "Contents\n"
+        "Chapter 1: Reception, Respect, and Relationships.............. 7\n"
+        "Chapter 2: Requests and Responses........................... 59\n"
+        "Chapter 3: Permission, Prohibitions, and Obligations....... 113\n"
+    )
+    ch1_toc = "Chapter 1: Table of Contents\nIntroduction ............... 9\n"
+    ch1 = (
+        "Chapter 1: Reception, Respect, and Relationships\n"
+        "Roshan talks to Kerry and Gilles in different ways. "
+        + ("They greet each other politely. " * 40)
+        + "Chapter 2. Which characters have information and opinions about the topic?\n"
+        + ("Friends often change how they speak. " * 20)
+    )
+    ch2 = "Chapter 2: Requests and Responses\nLeela asks Nick for help at the desk. " + ("He answers clearly. " * 50)
+    ch3 = "Chapter 3: Permission, Prohibitions, and Obligations\nYou must not park here. " + ("Signs tell people what to do. " * 50)
+    appendix = (
+        "Appendix 1: Answer Keys\n"
+        "Chapter 1: Answer Key\n1. b\n"
+        "Chapter 2: Answer Key\n2. a\n"
+        "Chapter 3: Answer Key\n3. c\n"
+    )
+    text = toc + "\f" + ch1_toc + "\f" + ch1 + "\f" + ch2 + "\f" + ch3 + "\f" + appendix
+    chs = split_english_chapters(text, fallback_title="In the Community")
+    assert [c.number for c in chs] == [1, 2, 3]
+    assert "Reception" in chs[0].title
+    assert "Requests" in chs[1].title
+    assert "Permission" in chs[2].title
+    assert "Roshan talks to Kerry" in chs[0].text
+    assert "Leela asks Nick" in chs[1].text
+    assert "Leela asks Nick" not in chs[0].text
+    assert "Answer Key" not in chs[2].text
+    via_doc = split_document(text, fallback_title="In the Community", language="en")
+    assert [c.number for c in via_doc] == [1, 2, 3]
+
+
+def test_split_lessons_on_lesson_headings():
+    from darsamooz.ingest import split_lessons
+
+    toc = "Contents\nLesson 1 Daily life\nLesson 2 At work\n"
+    u1 = "Lesson 1 Daily life\nAnna gets up at seven o'clock. " + ("She walks to school. " * 40)
+    u2 = "Lesson 2 At work\nTom works in an office. " + ("He starts at nine. " * 40)
+    chs = split_lessons(toc + "\f" + u1 + "\f" + u2, fallback_title="Course")
+    assert [c.number for c in chs] == [1, 2]
+    assert "Daily life" in chs[0].title
+    assert "Anna gets up" in chs[0].text
+    assert "Tom works" in chs[1].text
+    assert "Tom works" not in chs[0].text

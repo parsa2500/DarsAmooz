@@ -38,11 +38,28 @@ _DIGIT_MAP = {
 
 _SLUG_RE = re.compile(r"^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$")
 
-# Line-start "Unit 12: Family" / "UNIT 1 Family" (Evolve-style English books).
+# Line-start "Unit 12: Family" / "Chapter 1: Title" / "Lesson 3 Title" (English coursebooks).
 _UNIT_HEADING = re.compile(
     r"(?:^|\f)\s*Unit\s+([0-9]{1,2})\b(?:\s*[:.\-–—]\s*|\s+)?([^\n\f]{0,80})",
     flags=re.MULTILINE | re.IGNORECASE,
 )
+_CHAPTER_HEADING = re.compile(
+    r"(?:^|\f)\s*Chapter\s+([0-9]{1,2})\b(?:\s*[:.\-–—]\s*|\s+)?([^\n\f]{0,80})",
+    flags=re.MULTILINE | re.IGNORECASE,
+)
+_LESSON_HEADING = re.compile(
+    r"(?:^|\f)\s*Lesson\s+([0-9]{1,2})\b(?:\s*[:.\-–—]\s*|\s+)?([^\n\f]{0,80})",
+    flags=re.MULTILINE | re.IGNORECASE,
+)
+_SKIP_HEADING_TITLE = re.compile(
+    r"^(table of contents|contents|answer keys?|index|glossary|references|appendix|photo attributions)\b",
+    re.IGNORECASE,
+)
+_QUESTIONISH_TITLE = re.compile(
+    r"^(which|what|who|whom|whose|where|when|why|how)\b",
+    re.IGNORECASE,
+)
+_KIND_LABEL = {"unit": "Unit", "chapter": "Chapter", "lesson": "Lesson"}
 
 
 def clean_bidi(text: str) -> str:
@@ -138,12 +155,31 @@ def split_chapters(text: str, titles: list[tuple[int, str]] | None = None) -> li
 def _clean_heading_title(raw: str, number: int, *, kind: str) -> str:
     title = (raw or "").strip()
     title = re.sub(r"\s+\d{1,4}\s*$", "", title).strip()
+    title = re.sub(r"[\.\u2026]{2,}.*$", "", title).strip()
     title = re.sub(r"\s{2,}", " ", title)
+    label = _KIND_LABEL.get(kind, "فصل" if kind == "chapter_fa" else kind.title())
+    if kind == "chapter" and kind not in _KIND_LABEL:
+        label = "Chapter"
     if not title or len(title) < 2:
-        return f"Unit {number}" if kind == "unit" else f"فصل {number}"
-    if kind == "unit" and not re.match(r"(?i)unit\b", title):
-        return f"Unit {number} — {title}"
+        if kind in _KIND_LABEL:
+            return f"{ _KIND_LABEL[kind] } {number}"
+        return f"فصل {number}"
+    if kind in _KIND_LABEL and not re.match(rf"(?i){_KIND_LABEL[kind]}\b", title):
+        return f"{_KIND_LABEL[kind]} {number} — {title}"
     return title
+
+
+def _is_body_heading_title(title: str) -> bool:
+    """Drop TOC/appendix labels and question-like false positives."""
+    t = (title or "").strip()
+    # If we already prefixed "Chapter N — ...", inspect the part after the dash
+    m = re.match(r"(?i)(?:unit|chapter|lesson)\s+\d+\s+[—:-]\s+(.*)$", t)
+    core = (m.group(1) if m else t).strip()
+    if _SKIP_HEADING_TITLE.match(core) or _SKIP_HEADING_TITLE.match(t):
+        return False
+    if _QUESTIONISH_TITLE.match(core):
+        return False
+    return True
 
 
 def _heading_passes(matches: list[tuple[int, int, str]]) -> list[dict[int, tuple[int, str]]]:
@@ -169,6 +205,23 @@ def _best_heading_pass(passes: list[dict[int, tuple[int, str]]]) -> dict[int, tu
     return max(passes, key=score)
 
 
+def _trim_trailing_appendix(chapters: list[Chapter]) -> list[Chapter]:
+    """Keep answer keys / glossaries out of the last teaching chapter."""
+    if not chapters:
+        return chapters
+    last = chapters[-1]
+    m = re.search(
+        r"(?:^|\f)\s*Appendix\s+(?:[0-9]{1,2}|[A-Z])\b",
+        last.text,
+        flags=re.MULTILINE | re.IGNORECASE,
+    )
+    if not m or m.start() < 500:
+        return chapters
+    trimmed = last.text[: m.start()].strip()
+    chapters[-1] = last.model_copy(update={"text": trimmed, "end_char": last.start_char + m.start()})
+    return chapters
+
+
 def _chapters_from_starts(
     text: str, starts: dict[int, tuple[int, str]]
 ) -> list[Chapter]:
@@ -183,46 +236,68 @@ def _chapters_from_starts(
         chapters.append(
             Chapter(number=num, title=title, start_char=start, end_char=end, text=body)
         )
-    return chapters
+    return _trim_trailing_appendix(chapters)
+
+
+def _single_document(text: str, fallback_title: str) -> list[Chapter]:
+    body = text.strip()
+    if not body:
+        raise ValueError("متن قابل استخراج از PDF خالی است.")
+    return [
+        Chapter(
+            number=1,
+            title=fallback_title or "Book",
+            start_char=0,
+            end_char=len(text),
+            text=body,
+        )
+    ]
+
+
+def split_numbered_sections(
+    text: str,
+    pattern: re.Pattern[str],
+    *,
+    kind: str,
+    fallback_title: str = "Book",
+) -> list[Chapter]:
+    """Split on Unit/Chapter/Lesson N headings, preferring the body pass over a TOC."""
+    matches: list[tuple[int, int, str]] = []
+    for m in pattern.finditer(text):
+        n = _normalize_chapter_num(m.group(1), max_n=24)
+        if n is None:
+            continue
+        title = _clean_heading_title(m.group(2) or "", n, kind=kind)
+        if not _is_body_heading_title(title):
+            continue
+        matches.append((n, m.start(), title))
+    if not matches:
+        return _single_document(text, fallback_title)
+    starts = _best_heading_pass(_heading_passes(matches))
+    if len(starts) < 2:
+        return _single_document(text, fallback_title)
+    return _chapters_from_starts(text, starts)
 
 
 def split_units(text: str, fallback_title: str = "Book") -> list[Chapter]:
     """Split an English textbook on 'Unit N' headings (e.g. Cambridge Evolve)."""
-    matches: list[tuple[int, int, str]] = []
-    for m in _UNIT_HEADING.finditer(text):
-        n = _normalize_chapter_num(m.group(1), max_n=24)
-        if n is None:
-            continue
-        title = _clean_heading_title(m.group(2) or "", n, kind="unit")
-        matches.append((n, m.start(), title))
-    if not matches:
-        body = text.strip()
-        if not body:
-            raise ValueError("متن قابل استخراج از PDF خالی است.")
-        return [
-            Chapter(
-                number=1,
-                title=fallback_title or "Book",
-                start_char=0,
-                end_char=len(text),
-                text=body,
-            )
-        ]
-    starts = _best_heading_pass(_heading_passes(matches))
-    if len(starts) < 2:
-        body = text.strip()
-        if not body:
-            raise ValueError("متن قابل استخراج از PDF خالی است.")
-        return [
-            Chapter(
-                number=1,
-                title=fallback_title or "Book",
-                start_char=0,
-                end_char=len(text),
-                text=body,
-            )
-        ]
-    return _chapters_from_starts(text, starts)
+    return split_numbered_sections(
+        text, _UNIT_HEADING, kind="unit", fallback_title=fallback_title
+    )
+
+
+def split_english_chapters(text: str, fallback_title: str = "Book") -> list[Chapter]:
+    """Split on 'Chapter N' headings (e.g. In the Community)."""
+    return split_numbered_sections(
+        text, _CHAPTER_HEADING, kind="chapter", fallback_title=fallback_title
+    )
+
+
+def split_lessons(text: str, fallback_title: str = "Book") -> list[Chapter]:
+    """Split on 'Lesson N' headings."""
+    return split_numbered_sections(
+        text, _LESSON_HEADING, kind="lesson", fallback_title=fallback_title
+    )
 
 
 def split_chapters_generic(text: str, fallback_title: str = "سند") -> list[Chapter]:
@@ -238,7 +313,7 @@ def split_chapters_generic(text: str, fallback_title: str = "سند") -> list[Ch
         n = _normalize_chapter_num(m.group(1))
         if n is None or n in starts:
             continue
-        title = _clean_heading_title(m.group(2) or "", n, kind="chapter")
+        title = _clean_heading_title(m.group(2) or "", n, kind="fasl")
         starts[n] = (m.start(), title)
 
     if len(starts) < 2:
@@ -262,20 +337,22 @@ def split_document(
     fallback_title: str = "سند",
     language: str | None = None,
 ) -> list[Chapter]:
-    """Choose Unit N vs فصل N splitting from language / what the text actually contains."""
+    """Choose Unit/Chapter/Lesson vs فصل N splitting from language and the text."""
     lang = language if language in ("en", "fa") else detect_language(text)
+    english_splits = [
+        split_units(text, fallback_title=fallback_title),
+        split_english_chapters(text, fallback_title=fallback_title),
+        split_lessons(text, fallback_title=fallback_title),
+    ]
+    english_ok = [chs for chs in english_splits if len(chs) >= 2]
     if lang == "en":
-        units = split_units(text, fallback_title=fallback_title)
-        if len(units) >= 2:
-            return units
-        # An English book with no Unit markers: maybe it still has فصل, otherwise one part.
-        chapters = split_chapters_generic(text, fallback_title=fallback_title)
-        return units if len(units) >= len(chapters) and units[0].title != (fallback_title or "Book") else chapters
+        if english_ok:
+            return max(english_ok, key=lambda chs: (len(chs), sum(len(c.text) for c in chs)))
+        return split_chapters_generic(text, fallback_title=fallback_title)
     chapters = split_chapters_generic(text, fallback_title=fallback_title)
     if len(chapters) >= 2:
         return chapters
-    units = split_units(text, fallback_title=fallback_title)
-    return units if len(units) >= 2 else chapters
+    return max(english_ok, key=lambda chs: len(chs)) if english_ok else chapters
 
 
 def assert_extractable_text(text: str, *, min_letters: int = 200) -> None:
