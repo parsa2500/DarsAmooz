@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>درس‌آموز — حالت ساده</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/simple.css?v=1" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>درس‌آموز</h1>
+        <p class="sub">سؤال تستی فقط از روی متن سند شما</p>
+      </div>
+      <div class="meta">
+        <span id="model-line">…</span>
+        <a href="/advanced" class="link">رابط پیشرفته</a>
+      </div>
+    </header>
+
+    <form id="simple-form" class="card" autocomplete="off">
+      <fieldset>
+        <legend>۱. سند</legend>
+        <div class="tabs" role="tablist">
+          <label><input type="radio" name="mode" value="existing" checked /> کتاب یا جزوهٔ آماده</label>
+          <label><input type="radio" name="mode" value="upload" /> بارگذاری فایل (PDF یا txt)</label>
+          <label><input type="radio" name="mode" value="text" /> چسباندن متن</label>
+        </div>
+
+        <div id="mode-existing" class="mode">
+          <div class="row">
+            <label class="field"><span>منبع</span><select id="source"></select></label>
+            <label class="field"><span>فصل</span><select id="chapter"></select></label>
+          </div>
+        </div>
+        <div id="mode-upload" class="mode hidden">
+          <label class="field"><span>فایل</span>
+            <input id="file" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" />
+          </label>
+          <p class="hint">PDF خوانده می‌شود و متنش استخراج می‌شود؛ بدون جست‌وجوی وب.</p>
+        </div>
+        <div id="mode-text" class="mode hidden">
+          <label class="field"><span>متن</span>
+            <textarea id="text" rows="8" placeholder="متن درس را اینجا بچسبانید…"></textarea>
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>۲. تنظیمات</legend>
+        <div class="row">
+          <label class="field"><span>تعداد سؤال</span>
+            <input id="count" type="number" min="1" max="20" value="5" />
+          </label>
+          <label class="field"><span>دشواری</span>
+            <select id="difficulty">
+              <option value="mixed">ترکیبی</option>
+              <option value="easy">آسان</option>
+              <option value="medium">متوسط</option>
+              <option value="hard">سخت</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint">برای ۵ سؤال فقط ۱ درخواست به مدل می‌رود و برای ۱۰ سؤال ۲ درخواست. سهمیهٔ رایگان OpenRouter روزی ۵۰ درخواست است.</p>
+      </fieldset>
+
+      <button id="go" type="submit" class="primary">ساخت تست</button>
+    </form>
+
+    <div id="status" class="status hidden" role="status"></div>
+    <div id="error" class="error hidden" role="alert"></div>
+
+    <section id="results" class="hidden">
+      <div class="card">
+        <h2>نتیجه</h2>
+        <p id="summary" class="hint"></p>
+        <div id="downloads" class="downloads"></div>
+      </div>
+      <ol id="qlist" class="qlist"></ol>
+    </section>
+  </div>
+  <script src="/static/simple.js?v=1" defer></script>
+</body>
+</html>

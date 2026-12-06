@@ -676,5 +676,77 @@ def mine_web_patterns_cmd(
     click.echo(f"sources: {web_sources_path(book_slug, chapter, settings)}")
 
 
+@main.command("simple")
+@click.option("--slug", "book_slug", default="physics10-riazi-110209", show_default=True, help="منبع استخراج‌شده")
+@click.option("--chapter", type=int, default=1, show_default=True, help="شمارهٔ فصل (۰ = کل سند)")
+@click.option("--pdf", type=click.Path(path_type=Path, exists=True), default=None, help="به‌جای --slug: یک PDF جزوه")
+@click.option("--text-file", type=click.Path(path_type=Path, exists=True), default=None, help="به‌جای --slug: یک فایل متنی UTF-8")
+@click.option("--count", type=click.IntRange(1, 20), default=5, show_default=True)
+@click.option("--difficulty", type=click.Choice(["mixed", "easy", "medium", "hard"]), default="mixed", show_default=True)
+@click.option("--model", "llm_model", default=None, help="مدل (پیش‌فرض: OPENROUTER_MODEL از .env)")
+def simple_cmd(
+    book_slug: str,
+    chapter: int,
+    pdf: Path | None,
+    text_file: Path | None,
+    count: int,
+    difficulty: str,
+    llm_model: str | None,
+) -> None:
+    """حالت ساده: فقط از متن سند، ۱ تا ۲ درخواست LLM، بدون وب و بدون verify."""
+    from darsamooz.simple import (
+        SimpleError,
+        default_label,
+        generate_simple,
+        load_source_text,
+    )
+
+    settings = get_settings()
+    try:
+        if text_file is not None:
+            text = text_file.read_text(encoding="utf-8")
+            label, title, chap = text_file.stem, text_file.stem, 1
+        elif pdf is not None:
+            import shutil
+
+            from darsamooz.ingest import ingest_document_pdf, make_document_slug
+
+            slug = make_document_slug(pdf.name)
+            settings.uploads_dir.mkdir(parents=True, exist_ok=True)
+            dest = settings.uploads_dir / f"{slug}.pdf"
+            if pdf.resolve() != dest.resolve():
+                shutil.copy2(pdf, dest)
+            ingest_document_pdf(dest, slug, title=pdf.stem, settings=settings)
+            text, chap, title = load_source_text(settings, slug, None)
+            label = slug
+        else:
+            text, chap, title = load_source_text(settings, book_slug, chapter)
+            label = default_label(book_slug, chapter)
+        res = generate_simple(
+            settings,
+            text=text,
+            label=label,
+            title=title,
+            chapter=chap,
+            count=count,
+            difficulty=difficulty,
+            model=llm_model,
+        )
+    except SimpleError as exc:
+        raise click.ClickException(exc.message_fa) from exc
+    click.echo(
+        f"درخواست: {res.requested} | پذیرفته: {len(res.questions)} | ردشده: {len(res.dropped)} | "
+        f"درخواست LLM: {res.llm_calls} | مدل: {res.provider}/{res.model}"
+    )
+    for d in res.dropped:
+        click.echo(f"  ردشد: {d['reason']} — {d['stem']}")
+    for e in res.errors:
+        click.echo(f"  خطا: {e}")
+    if res.paths:
+        for k, v in res.paths.items():
+            click.echo(f"{k}: {v}")
+    else:
+        raise click.ClickException("هیچ سؤال معتبری ساخته نشد.")
+
 if __name__ == "__main__":
     main()

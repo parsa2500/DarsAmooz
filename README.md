@@ -28,6 +28,27 @@ python scripts/download_physics10.py
 # یا دستی از صفحه رسمی: http://www.chap.sch.ir/books/4999
 ```
 
+### حالت ساده (پیش‌فرض) — فقط از روی سند، بدون وب و بدون ایجنت
+
+رابط وب (`http://127.0.0.1:8765`) حالا مستقیم روی «حالت ساده» باز می‌شود. جریان کار:
+متن سند ← تکه‌بندی ← **۱ درخواست LLM برای ۵ سؤال** (۱۰ سؤال = ۲ درخواست؛ سقف همیشه ۲) ← بررسی‌های ارزان و محلی
+(JSON درست، ۴ گزینهٔ متفاوت، اندیس پاسخ معتبر، وجود نقل‌قول در متن سند) ← خروجی JSON / CSV / Markdown.
+سؤالی که بررسی محلی را رد کند حذف می‌شود؛ مدل دوباره صدا زده نمی‌شود.
+جست‌وجوی وب، بستهٔ الگو، تشخیص موضوع، verify، quality review و balance در این حالت **اجرا نمی‌شوند**.
+خروجی‌ها در `data/exports/simple-…` ذخیره می‌شوند و وضعیتشان «در انتظار بازبینی» است (جواب را مدل دوم تأیید نکرده).
+
+- وب: سند را انتخاب کنید (کتاب/جزوهٔ آماده + فصل، یا بارگذاری PDF/txt، یا چسباندن متن) ← تعداد و دشواری ← «ساخت تست».
+- خط فرمان:
+
+```powershell
+.\.venv\Scripts\python.exe -m darsamooz.cli simple --slug physics10-riazi-110209 --chapter 1 --count 5
+.\.venv\Scripts\python.exe -m darsamooz.cli simple --pdf "D:\path\jozve.pdf" --count 10 --difficulty medium
+.\.venv\Scripts\python.exe -m darsamooz.cli simple --text-file jozve.txt --count 5
+```
+
+- خطای ۴۲۹ (سهمیهٔ رایگان OpenRouter: ۵۰ درخواست در روز، ریست ساعت ۰۳:۳۰ به وقت تهران) با پیام فارسی نمایش داده می‌شود؛
+  حالت ساده هرگز خودکار به ارائه‌دهندهٔ دیگری سوییچ نمی‌کند (حتی اگر `LLM_FALLBACK_PROVIDER` تنظیم باشد).
+- رابط و خط‌لولهٔ کامل قبلی (جست‌وجوی وب، الگو، verify، …) سر جایش است: صفحهٔ `/advanced` و دستور `generate`.
 ### استفاده
 ### لانچر ویندوز (رابط وب محلی)
 - نصب وابستگی وب (یک‌بار): `pip install -e ".[web]"` (در `.[dev]` هم هست)
@@ -120,6 +141,10 @@ PDF کتاب درسی مشمول حق‌تألیف سازمان پژوهش و ب
 
 ### Windows local web UI
 Install web extras (`pip install -e ".[web]"`), then run `scripts\launch.bat` (or the desktop shortcut). That starts `python -m darsamooz.web` on `http://127.0.0.1:8765` and opens the browser. Stop with `scripts\kill.bat`. CLI `generate` remains available for scripting.
+
+### Simple mode (default)
+
+The web UI opens in simple mode: document text -> chunk -> 1 LLM call per ~5 questions (max 2) -> local checks only (JSON shape, 4 distinct options, valid answer index, source quote present in the text) -> json/csv/md. No web search, patterns, verify or fallback. CLI: `darsamooz simple --slug physics10-riazi-110209 --chapter 1 --count 5`. The full pipeline stays at `/advanced` and `generate`.
 
 ### Pipeline
 1. **Ingest** — `pdftotext` (poppler) → cleaned Persian text → chapter split  

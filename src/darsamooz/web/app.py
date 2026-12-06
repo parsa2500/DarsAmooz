@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Body, FastAPI, File, HTTPException, UploadFile
+import threading
+from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -37,6 +38,7 @@ from darsamooz.review import (
 )
 from darsamooz.web.jobs import JobManager
 
+_simple_lock = threading.Lock()
 _OPTION_LETTERS = ("الف", "ب", "ج", "د")
 _MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 _SAFE_UPLOAD_NAME = re.compile(r"[^a-zA-Z0-9._\u0600-\u06FF-]+")
@@ -141,6 +143,11 @@ def create_app() -> FastAPI:
 
     @app.get("/")
     def index() -> FileResponse:
+        # حالت ساده پیش‌فرض است؛ رابط پیشرفته در /advanced
+        return FileResponse(static / "simple.html")
+
+    @app.get("/advanced")
+    def advanced() -> FileResponse:
         return FileResponse(static / "index.html")
 
     @app.get("/api/meta")
@@ -550,5 +557,120 @@ def create_app() -> FastAPI:
         )
         return {"ok": True, "count": len(approved), "paths": {k: str(v) for k, v in paths.items()}}
 
+    # ------------------------------------------------------------ simple mode
+    @app.post("/api/simple/generate")
+    def simple_generate(
+        book_slug: Annotated[str, Form()] = PHYSICS10_SLUG,
+        chapter: Annotated[int, Form()] = 1,
+        count: Annotated[int, Form()] = 5,
+        difficulty: Annotated[str, Form()] = "mixed",
+        text: Annotated[str, Form()] = "",
+        model: Annotated[str, Form()] = "",
+        file: Annotated[UploadFile | None, File()] = None,
+    ) -> dict:
+        """حالت ساده: فقط از متن سند، حداکثر ۲ درخواست LLM، بدون وب/verify."""
+        from darsamooz.simple import (
+            SIMPLE_MAX_COUNT,
+            VALID_DIFFICULTIES,
+            SimpleError,
+            default_label,
+            generate_simple,
+            load_source_text,
+        )
+
+        settings = _resolved_settings(root)
+        if not 1 <= count <= SIMPLE_MAX_COUNT:
+            raise HTTPException(400, detail=f"تعداد سؤال باید بین ۱ و {SIMPLE_MAX_COUNT} باشد.")
+        if difficulty not in VALID_DIFFICULTIES:
+            raise HTTPException(400, detail="دشواری نامعتبر است.")
+        if not _simple_lock.acquire(blocking=False):
+            raise HTTPException(409, detail="یک تولید دیگر در حال اجراست؛ چند لحظه صبر کنید.")
+        try:
+            try:
+                fname = Path(getattr(file, "filename", None) or "").name
+                if file is not None and fname:
+                    raw = file.file.read()
+                    if not raw:
+                        raise SimpleError("empty", "فایل خالی است.", status=400)
+                    if len(raw) > _MAX_UPLOAD_BYTES:
+                        raise SimpleError("big", f"حجم فایل بیش از {_MAX_UPLOAD_BYTES // (1024 * 1024)}MB است.", status=400)
+                    lower = fname.lower()
+                    if lower.endswith(".pdf"):
+                        slug = make_document_slug(fname)
+                        uploads = Path(settings.uploads_dir)
+                        uploads.mkdir(parents=True, exist_ok=True)
+                        dest = uploads / f"{slug}.pdf"
+                        dest.write_bytes(raw)
+                        try:
+                            ingest_document_pdf(dest, slug, title=Path(fname).stem or slug, settings=settings)
+                        except (RuntimeError, ValueError) as exc:
+                            raise SimpleError("pdf", f"خواندن PDF ناموفق: {exc}", status=400) from exc
+                        src_text, chap, title = load_source_text(settings, slug, None)
+                        label = slug
+                    elif lower.endswith((".txt", ".md")):
+                        try:
+                            src_text = raw.decode("utf-8-sig")
+                        except UnicodeDecodeError as exc:
+                            raise SimpleError("enc", "فایل متنی باید UTF-8 باشد.", status=400) from exc
+                        chap, title, label = 1, Path(fname).stem, make_document_slug(fname)
+                    else:
+                        raise SimpleError("type", "فقط PDF یا فایل متنی (txt) پذیرفته می‌شود.", status=400)
+                elif text.strip():
+                    src_text, chap, title, label = text, 1, "متن واردشده", "text"
+                else:
+                    slug = (book_slug or PHYSICS10_SLUG).strip()
+                    if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", slug):
+                        raise SimpleError("slug", "شناسه منبع نامعتبر.", status=400)
+                    src_text, chap, title = load_source_text(settings, slug, chapter or None)
+                    label = default_label(slug, chapter or None)
+                res = generate_simple(
+                    settings,
+                    text=src_text,
+                    label=label,
+                    title=title,
+                    chapter=chap,
+                    count=count,
+                    difficulty=difficulty,
+                    model=(model or "").strip() or None,
+                )
+            except SimpleError as exc:
+                raise HTTPException(exc.status, detail=exc.message_fa) from exc
+        finally:
+            _simple_lock.release()
+        if not res.questions:
+            reasons = "؛ ".join(sorted({d["reason"] for d in res.dropped})[:4])
+            raise HTTPException(
+                422,
+                detail="مدل جواب داد ولی هیچ سؤالی از بررسی‌های محلی نگذشت"
+                + (f" ({reasons})" if reasons else "")
+                + ". دوباره امتحان کنید.",
+            )
+        questions = []
+        for q in res.questions:
+            d = q.model_dump(mode="json")
+            d["correct_letter"] = _OPTION_LETTERS[q.correct_index]
+            d["source_quote"] = " / ".join(q.source_refs)
+            questions.append(d)
+        return {
+            "ok": True,
+            "prefix": res.prefix,
+            "summary": res.summary(),
+            "questions": questions,
+            "dropped": res.dropped,
+            "downloads": {
+                ext: f"/api/simple/download/{res.prefix}/{ext}" for ext in ("json", "csv", "md")
+            },
+        }
+
+    @app.get("/api/simple/download/{prefix}/{ext}")
+    def simple_download(prefix: str, ext: str) -> FileResponse:
+        if not re.fullmatch(r"simple-[a-zA-Z0-9_.-]{1,120}", prefix) or ".." in prefix:
+            raise HTTPException(400, detail="پیشوند نامعتبر.")
+        if ext not in ("json", "csv", "md"):
+            raise HTTPException(400, detail="قالب نامعتبر.")
+        path = _exports_dir(root) / f"{prefix}.{ext}"
+        if not path.is_file():
+            raise HTTPException(404, detail="فایل پیدا نشد.")
+        return FileResponse(path, filename=path.name)
     app.mount("/static", StaticFiles(directory=str(static)), name="static")
     return app
