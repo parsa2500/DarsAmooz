@@ -32,6 +32,11 @@ data/extracted/*
 data/exports/*
 !data/exports/.gitkeep
 
+# Question bank (local persistent store)
+data/question_bank.db
+data/question_bank.db-*
+data/question_bank/
+
 # Generation run history (local)
 data/runs/
 

@@ -390,6 +390,9 @@ def mine_web_patterns(
     can show it. With ``llm_only=True`` the web step is skipped and the pack is
     clearly marked ``status=llm_only`` with zero sources.
     """
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     from darsamooz.web_search import WebSearchError, web_research
 
     settings = settings or get_settings()

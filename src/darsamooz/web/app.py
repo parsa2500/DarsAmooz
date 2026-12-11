@@ -7,7 +7,7 @@ from typing import Annotated, Any
 
 import threading
 from fastapi import Body, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -37,6 +37,7 @@ from darsamooz.review import (
     save_questions_payload,
 )
 from darsamooz.web.jobs import JobManager
+from darsamooz.finder import FINDER_DISABLED_NOTICE_FA, finder_agents_enabled as _finder_on
 
 _simple_lock = threading.Lock()
 _OPTION_LETTERS = ("الف", "ب", "ج", "د")
@@ -150,6 +151,10 @@ def create_app() -> FastAPI:
     def advanced() -> FileResponse:
         return FileResponse(static / "index.html")
 
+    @app.get("/bank")
+    def bank_page() -> FileResponse:
+        return FileResponse(static / "bank.html")
+
     @app.get("/api/meta")
     def meta() -> dict:
         settings = _resolved_settings(root)
@@ -204,6 +209,8 @@ def create_app() -> FastAPI:
             "max_upload_bytes": _MAX_UPLOAD_BYTES,
             "has_tavily_key": settings.has_tavily_key,
             "style_mine_ready": bool(settings.api_key),
+            "finder_agents_enabled": _finder_on(),
+            "finder_notice": None if _finder_on() else FINDER_DISABLED_NOTICE_FA,
             "question_patterns": [
                 {"id": p.value, "label_fa": PATTERN_LABEL_FA[p]} for p in QuestionPattern
             ],
@@ -272,17 +279,24 @@ def create_app() -> FastAPI:
                 400,
                 detail="حالت نمونه فقط برای کتاب فیزیک ۱۰، فصل ۱ است.",
             )
-        if payload.style_mine and payload.sample:
+        style_mine = payload.style_mine
+        use_pattern_pack = payload.use_pattern_pack
+        finder_notice = None
+        if not _finder_on() and (style_mine or use_pattern_pack):
+            finder_notice = FINDER_DISABLED_NOTICE_FA
+            style_mine = False
+            use_pattern_pack = False
+        if style_mine and payload.sample:
             raise HTTPException(
                 400,
                 detail="الگوبرداری وب با حالت نمونه سازگار نیست.",
             )
-        if payload.style_mine and not settings.api_key:
+        if style_mine and not settings.api_key:
             raise HTTPException(
                 400,
                 detail="برای الگوبرداری وب همان کلید LLM (OpenRouter/Gemini/OpenAI) لازم است.",
             )
-        if payload.use_pattern_pack:
+        if use_pattern_pack:
             if payload.sample:
                 raise HTTPException(400, detail="بسته الگو با حالت نمونه سازگار نیست.")
             from darsamooz.patterns import load_pattern_pack
@@ -306,18 +320,21 @@ def create_app() -> FastAPI:
                 payload.sample,
                 book_slug=book_slug,
                 verify=payload.verify,
-                style_mine=payload.style_mine,
+                style_mine=style_mine,
                 difficulty_mix=payload.difficulty_mix,
                 pattern_mix=payload.pattern_mix,
                 balance_answers=payload.balance_answers,
                 export_profile=payload.export_profile,
                 llm_provider=llm_provider,
                 llm_model=llm_model,
-                use_pattern_pack=payload.use_pattern_pack,
+                use_pattern_pack=use_pattern_pack,
             )
         except RuntimeError as exc:
             raise HTTPException(409, detail=str(exc)) from exc
-        return job.to_dict()
+        out = job.to_dict()
+        if finder_notice:
+            out["finder_notice"] = finder_notice
+        return out
 
     # ------------------------------------------------------------ handout flow
     def _check_source(slug: str, chapter: int, settings) -> None:
@@ -346,7 +363,17 @@ def create_app() -> FastAPI:
 
         settings = _resolved_settings(root)
         _check_source(slug, chapter, settings)
+        if not _finder_on():
+            return {
+                "finder_agents_enabled": False,
+                "notice": FINDER_DISABLED_NOTICE_FA,
+                "search": {"tavily_configured": False, "google_cse_configured": False, "max_queries": 0},
+                "topic_profile": None,
+                "web_sources": None,
+                "pattern_pack": None,
+            }
         return {
+            "finder_agents_enabled": True,
             "search": {
                 "tavily_configured": tavily_configured(),
                 "google_cse_configured": google_cse_configured(),
@@ -360,6 +387,8 @@ def create_app() -> FastAPI:
     @app.post("/api/handout/{slug}/{chapter}/analyze")
     def handout_analyze(slug: str, chapter: int, payload: Annotated[AnalyzeBody, Body()] = AnalyzeBody()) -> dict:
         from darsamooz.topic import analyze_topic
+        if not _finder_on():
+            return {"ok": True, "disabled": True, "noop": True, "notice": FINDER_DISABLED_NOTICE_FA}
 
         settings = _resolved_settings(root)
         _check_source(slug, chapter, settings)
@@ -375,6 +404,8 @@ def create_app() -> FastAPI:
     @app.put("/api/handout/{slug}/{chapter}/topic")
     def handout_topic_save(slug: str, chapter: int, payload: Annotated[TopicPatch, Body()]) -> dict:
         from darsamooz.topic import update_topic_profile
+        if not _finder_on():
+            return {"ok": True, "disabled": True, "noop": True, "notice": FINDER_DISABLED_NOTICE_FA}
 
         settings = _resolved_settings(root)
         _check_source(slug, chapter, settings)
@@ -386,6 +417,8 @@ def create_app() -> FastAPI:
     @app.post("/api/handout/{slug}/{chapter}/mine")
     def handout_mine(slug: str, chapter: int, payload: Annotated[MineBody, Body()] = MineBody()) -> dict:
         from darsamooz.patterns import load_web_sources, mine_web_patterns
+        if not _finder_on():
+            return {"ok": True, "disabled": True, "noop": True, "notice": FINDER_DISABLED_NOTICE_FA}
         from darsamooz.topic import load_topic_profile
         from darsamooz.web_search import VALID_BACKENDS, WebSearchError
 
@@ -433,6 +466,8 @@ def create_app() -> FastAPI:
     @app.put("/api/handout/{slug}/{chapter}/patterns")
     def handout_patterns_save(slug: str, chapter: int, payload: Annotated[dict, Body()]) -> dict:
         from darsamooz.patterns import update_pattern_pack
+        if not _finder_on():
+            return {"ok": True, "disabled": True, "noop": True, "notice": FINDER_DISABLED_NOTICE_FA}
 
         settings = _resolved_settings(root)
         _check_source(slug, chapter, settings)
@@ -673,6 +708,7 @@ def create_app() -> FastAPI:
             "summary": res.summary(),
             "questions": questions,
             "dropped": res.dropped,
+            "bank": res.bank,
             "downloads": {
                 ext: f"/api/simple/download/{res.prefix}/{ext}" for ext in ("json", "csv", "md")
             },
@@ -688,5 +724,90 @@ def create_app() -> FastAPI:
         if not path.is_file():
             raise HTTPException(404, detail="فایل پیدا نشد.")
         return FileResponse(path, filename=path.name)
+    # ------------------------------------------------------------ question bank
+    def _bank_settings():
+        return _resolved_settings(root)
+
+    def _bank_filters(book: str | None, chapter: int | None, date_from: str | None, date_to: str | None) -> dict:
+        for d in (date_from, date_to):
+            if d and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
+                raise HTTPException(400, detail="تاریخ باید به شکل YYYY-MM-DD باشد.")
+        if book and not re.fullmatch(r"[a-zA-Z0-9._-]{1,120}", book):
+            raise HTTPException(400, detail="شناسه کتاب نامعتبر.")
+        return {"book": book or None, "chapter": chapter, "date_from": date_from or None, "date_to": date_to or None}
+
+    @app.get("/api/bank")
+    def bank_list(
+        book: str | None = None,
+        chapter: int | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> dict:
+        from darsamooz import question_bank as qb
+
+        s = _bank_settings()
+        f = _bank_filters(book, chapter, date_from, date_to)
+        rows = qb.list_questions(s, limit=max(1, min(limit, 1000)), offset=max(0, offset), **f)
+        letters_fa = _OPTION_LETTERS
+        items = []
+        for r in rows:
+            q = dict(r["question"])
+            idx = q.get("correct_index", 0)
+            letters = ("A", "B", "C", "D") if r.get("language") == "en" else letters_fa
+            q["correct_letter"] = letters[idx] if isinstance(idx, int) and 0 <= idx < 4 else "?"
+            items.append({**{k: v for k, v in r.items() if k != "question"}, **q})
+        qs = "&".join(
+            f"{k}={v}" for k, v in {"book": book, "chapter": chapter, "date_from": date_from, "date_to": date_to}.items()
+            if v not in (None, "")
+        )
+        return {
+            "count": qb.count_questions(s, **f),
+            "total": qb.count_questions(s),
+            "items": items,
+            "facets": qb.facets(s),
+            "bank_path": str(qb.bank_path(s)),
+            "downloads": {ext: f"/api/bank/export.{ext}" + (f"?{qs}" if qs else "") for ext in ("json", "csv", "md")},
+        }
+
+    @app.get("/api/bank/export.{ext}")
+    def bank_export(
+        ext: str,
+        book: str | None = None,
+        chapter: int | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> Response:
+        import tempfile
+
+        from darsamooz import question_bank as qb
+
+        if ext not in ("json", "csv", "md"):
+            raise HTTPException(400, detail="قالب نامعتبر.")
+        s = _bank_settings()
+        f = _bank_filters(book, chapter, date_from, date_to)
+        rows = qb.list_questions(s, **f)
+        with tempfile.TemporaryDirectory() as td:
+            p = qb.export_records(rows, ext, Path(td) / f"question-bank.{ext}")
+            data = p.read_bytes()
+        media = {"json": "application/json", "csv": "text/csv", "md": "text/markdown"}[ext]
+        name = "question-bank" + (f"-{book}" if book else "") + f".{ext}"
+        return Response(
+            content=data,
+            media_type=f"{media}; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
+    @app.delete("/api/bank/{bank_id}")
+    def bank_delete(bank_id: int, confirm: bool = False) -> dict:
+        from darsamooz import question_bank as qb
+
+        if not confirm:
+            raise HTTPException(400, detail="برای حذف باید تأیید شود (confirm=true).")
+        if not qb.delete_question(bank_id, _bank_settings()):
+            raise HTTPException(404, detail="سؤال پیدا نشد.")
+        return {"ok": True, "deleted": bank_id, "total": qb.count_questions(_bank_settings())}
+
     app.mount("/static", StaticFiles(directory=str(static)), name="static")
     return app

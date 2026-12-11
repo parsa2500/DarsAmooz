@@ -126,6 +126,9 @@ def _openrouter_web_style_json(
     model: str | None = None,
 ) -> tuple[dict[str, Any], int]:
     """Mine style pack via OpenRouter + server-side web_search (same OPENROUTER_API_KEY)."""
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     key = provider_api_key("openrouter")
     if not key:
         raise StyleMineError("کلید OpenRouter برای جستجوی وب موجود نیست.")
@@ -327,6 +330,9 @@ def mine_style_pack(
 
     Returns (pack, path, search_hit_count).
     """
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     settings = settings or get_settings()
     if not force_refresh:
         cached = load_style_pack(book_slug, chapter, settings)

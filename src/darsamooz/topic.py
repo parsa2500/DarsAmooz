@@ -169,6 +169,9 @@ def analyze_topic(
     settings: Settings | None = None,
     save: bool = True,
 ) -> dict[str, Any]:
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     settings = settings or get_settings()
     sample = build_topic_sample(book_slug, chapter, settings)
     raw = provider.complete_json(TOPIC_SYSTEM, sample)

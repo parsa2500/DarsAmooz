@@ -208,6 +208,11 @@ def generate_cmd(
 
     settings = get_settings()
     prefix = out_prefix or export_prefix_for(book_slug, chapter)
+    from darsamooz.finder import FINDER_DISABLED_NOTICE_FA, finder_agents_enabled
+
+    if pattern_pack and not finder_agents_enabled():
+        click.echo(f"توجه: --pattern-pack نادیده گرفته شد. {FINDER_DISABLED_NOTICE_FA}")
+        pattern_pack = None
 
     if sample:
         if chapter != 1:
@@ -297,6 +302,9 @@ def generate_cmd(
         paths = persist_generation(
             result, prefix=prefix, settings=settings, approved_only=approved_only
         )
+        bank = metrics.get("bank_saved")
+        if bank:
+            click.echo(f"بانک سؤال: {bank['added']} سؤال جدید ذخیره شد، {bank['duplicates']} تکراری.")
 
     if export_profile:
         mapped = settings.exports_dir / f"{prefix}.{export_profile}.json"
@@ -599,6 +607,11 @@ def ingest_doc_cmd(pdf: Path, title: str | None) -> None:
 @click.option("--model", "llm_model", default=None)
 def analyze_topic_cmd(book_slug: str, chapter: int, llm_provider: str | None, llm_model: str | None) -> None:
     """Step 1: detect the handout's exact topic (subject/grade/track/chapter/concepts)."""
+    from darsamooz.finder import FINDER_DISABLED_NOTICE_FA, finder_agents_enabled
+
+    if not finder_agents_enabled():
+        click.echo(FINDER_DISABLED_NOTICE_FA)
+        return
     from darsamooz.topic import analyze_topic, topic_profile_path
 
     settings = get_settings()
@@ -649,6 +662,11 @@ def mine_web_patterns_cmd(
     llm_model: str | None,
 ) -> None:
     """Steps 2–3: search the web for real tests on the topic and extract a pattern pack."""
+    from darsamooz.finder import FINDER_DISABLED_NOTICE_FA, finder_agents_enabled
+
+    if not finder_agents_enabled():
+        click.echo(FINDER_DISABLED_NOTICE_FA)
+        return
     from darsamooz.patterns import mine_web_patterns, pattern_pack_path, web_sources_path
     from darsamooz.topic import analyze_topic, load_topic_profile
     from darsamooz.web_search import WebSearchError
@@ -791,11 +809,85 @@ def simple_cmd(
         click.echo(f"  ردشد: {d['reason']} — {d['stem']}")
     for e in res.errors:
         click.echo(f"  خطا: {e}")
+    if res.bank:
+        click.echo(f"بانک سؤال: {res.bank['added']} سؤال جدید ذخیره شد، {res.bank['duplicates']} تکراری.")
     if res.paths:
         for k, v in res.paths.items():
             click.echo(f"{k}: {v}")
     else:
         raise click.ClickException("هیچ سؤال معتبری ساخته نشد.")
+
+@main.group("bank")
+def bank_group() -> None:
+    """بانک سؤال: سؤال‌های ذخیره‌شده."""
+
+
+def _bank_filters(book, chapter, date_from, date_to):
+    return {"book": book or None, "chapter": chapter, "date_from": date_from or None, "date_to": date_to or None}
+
+
+@bank_group.command("list")
+@click.option("--book", default=None, help="شناسه کتاب، مثلاً in-the-community")
+@click.option("--chapter", type=int, default=None)
+@click.option("--from", "date_from", default=None, help="از تاریخ YYYY-MM-DD")
+@click.option("--to", "date_to", default=None, help="تا تاریخ YYYY-MM-DD")
+@click.option("--limit", type=int, default=50, show_default=True)
+def bank_list_cmd(book, chapter, date_from, date_to, limit) -> None:
+    """فهرست سؤال‌های ذخیره‌شده."""
+    from darsamooz import question_bank as qb
+
+    settings = get_settings()
+    f = _bank_filters(book, chapter, date_from, date_to)
+    total = qb.count_questions(settings, **f)
+    rows = qb.list_questions(settings, limit=limit, **f)
+    click.echo(f"بانک سؤال: {qb.bank_path(settings)}")
+    click.echo(f"تعداد (با فیلتر): {total} | کل بانک: {qb.count_questions(settings)}")
+    for r in rows:
+        q = r["question"]
+        click.echo(
+            f"#{r['bank_id']}\t{r['book_slug']}\tفصل {r['chapter']}\t{r['created_at'][:10]}\t"
+            f"{r['difficulty'] or ''}\t{q.get('stem', '')[:100]}"
+        )
+
+
+@bank_group.command("export")
+@click.option("--book", default=None)
+@click.option("--chapter", type=int, default=None)
+@click.option("--from", "date_from", default=None, help="از تاریخ YYYY-MM-DD")
+@click.option("--to", "date_to", default=None, help="تا تاریخ YYYY-MM-DD")
+@click.option("--format", "fmt", type=click.Choice(["json", "csv", "md", "all"]), default="all", show_default=True)
+@click.option("--out", "out_prefix", type=click.Path(path_type=Path), default=None, help="پیشوند خروجی (پیش‌فرض data/exports/bank-<زمان>)")
+def bank_export_cmd(book, chapter, date_from, date_to, fmt, out_prefix) -> None:
+    """خروجی سؤال‌های ذخیره‌شده (با فیلتر) به JSON / CSV / MD."""
+    from datetime import datetime
+
+    from darsamooz import question_bank as qb
+
+    settings = get_settings()
+    rows = qb.list_questions(settings, **_bank_filters(book, chapter, date_from, date_to))
+    if not rows:
+        raise click.ClickException("با این فیلتر سؤالی در بانک نیست.")
+    prefix = Path(out_prefix) if out_prefix else Path(settings.exports_dir) / f"bank-{datetime.now():%Y%m%d-%H%M%S}"
+    for f_ in (["json", "csv", "md"] if fmt == "all" else [fmt]):
+        p = qb.export_records(rows, f_, Path(str(prefix) + f".{f_}"))
+        click.echo(f"{f_}: {p}")
+    click.echo(f"تعداد: {len(rows)}")
+
+
+@bank_group.command("import-exports")
+@click.option("--force", is_flag=True, help="حتی اگر قبلاً وارد شده دوباره اجرا کن (تکراری‌ها رد می‌شوند)")
+def bank_import_cmd(force: bool) -> None:
+    """ورود یک‌بارهٔ خروجی‌های قبلی data/exports (simple-*.json و phys10-ch1.json) به بانک."""
+    from darsamooz import question_bank as qb
+
+    res = qb.import_exports(get_settings(), force=force)
+    if res.get("skipped"):
+        click.echo("خروجی‌های قبلی قبلاً وارد بانک شده‌اند (--force برای اجرای دوباره).")
+        return
+    for f in res["files"]:
+        click.echo(f"  {f}")
+    click.echo(f"وارد شد: {res['added']} | تکراری: {res['duplicates']}")
+
 
 if __name__ == "__main__":
     main()

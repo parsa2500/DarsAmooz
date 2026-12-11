@@ -329,6 +329,19 @@ def generate_from_chapter_with_run(
     style_pack_path_str: str | None = None
     tavily_hits = 0
     style_pack_cached = False
+    from darsamooz.finder import FINDER_DISABLED_NOTICE_FA, finder_agents_enabled
+
+    finder_on = finder_agents_enabled()
+    finder_ignored: list[str] = []
+    if not finder_on:
+        if style_mine:
+            finder_ignored.append("style_mine")
+            style_mine = False
+        if pattern_pack not in (None, False, ""):
+            finder_ignored.append("pattern_pack")
+            pattern_pack = None
+        if finder_ignored and callable(on_log):
+            on_log(FINDER_DISABLED_NOTICE_FA)
     if style_mine:
         from darsamooz.style_mine import (
             format_style_pack_for_prompt,
@@ -771,6 +784,8 @@ def generate_from_chapter_with_run(
     }
     if last_error:
         metrics["last_error"] = str(last_error)
+    metrics["finder_agents_enabled"] = finder_on
+    metrics["finder_ignored"] = finder_ignored or None
     run.write_metrics(metrics)
     write_reviews_sidecar(run.root, questions)
 
@@ -877,12 +892,30 @@ def persist_generation(
     approved_only: bool = False,
 ) -> dict[str, Path]:
     settings = settings or get_settings()
-    return result.run.finalize_exports(
+    paths = result.run.finalize_exports(
         result.questions,
         prefix=prefix,
         settings=settings,
         approved_only=approved_only,
     )
+    if result.questions and not result.metrics.get("sample"):
+        from darsamooz.question_bank import save_safely
+
+        req = result.run.request or {}
+        slug = req.get("book_slug") or "physics10-riazi-110209"
+        prov = result.metrics.get("primary_provider") or req.get("provider")
+        mdl = result.metrics.get("primary_model") or req.get("model")
+        bank = save_safely(
+            result.questions,
+            book_slug=slug,
+            settings=settings,
+            chapter=result.run.chapter,
+            model=f"{prov}/{mdl}" if prov and mdl else mdl,
+            run_id=result.run.run_id,
+            mode="advanced",
+        )
+        result.metrics["bank_saved"] = bank
+    return paths
 
 
 def persist_sample_run(

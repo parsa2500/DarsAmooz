@@ -245,6 +245,7 @@ class SimpleResult:
     paths: dict[str, str] = field(default_factory=dict)
     language: str = "fa"
     level: str | None = None
+    bank: dict[str, int] | None = None
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -459,6 +460,34 @@ def export_result(res: SimpleResult, settings: Settings, *, label: str, title: s
     return res
 
 
+def save_to_bank(
+    res: SimpleResult,
+    settings: Settings,
+    *,
+    book_slug: str,
+    book_title: str | None,
+    chapter: int,
+) -> dict[str, int] | None:
+    """ذخیرهٔ خودکار سؤال‌های پذیرفته‌شده در بانک سؤال (data/question_bank.db)."""
+    from darsamooz.question_bank import save_safely
+
+    model = f"{res.provider}/{res.model}" if res.provider and res.model else res.model
+    bank = save_safely(
+        res.questions,
+        book_slug=book_slug,
+        settings=settings,
+        book_title=book_title,
+        chapter=chapter,
+        language=res.language,
+        level=res.level,
+        model=model,
+        run_id=res.prefix,
+        mode="simple",
+    )
+    res.bank = bank
+    return bank
+
+
 def generate_simple(
     settings: Settings,
     *,
@@ -493,6 +522,13 @@ def generate_simple(
     )
     if res.questions:
         export_result(res, settings, label=label, title=title)
+        save_to_bank(
+            res,
+            settings,
+            book_slug=book_slug or label,
+            book_title=None if book_slug else title,
+            chapter=chapter,
+        )
     return res
 
 

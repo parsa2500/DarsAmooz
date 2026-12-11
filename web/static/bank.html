@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>درس‌آموز — سؤال‌های ذخیره‌شده</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/simple.css?v=3" />
+  <style>
+    .wrap { max-width: 980px; }
+    .filters { display:flex; gap:12px; flex-wrap:wrap; align-items:flex-end; }
+    .filters .field { min-width:150px; }
+    input[type=date] { font:inherit; padding:7px; border:1px solid var(--line); border-radius:4px; }
+    .count { font-weight:700; color:var(--teal); }
+    .btn-small { font:inherit; padding:4px 12px; border:1px solid var(--line); background:#fff; border-radius:4px; cursor:pointer; }
+    .btn-danger { border-color:#f2b8b5; color:var(--bad); }
+    .qhead { display:flex; justify-content:space-between; gap:8px; align-items:flex-start; }
+    .tag { display:inline-block; padding:0 8px; border-radius:10px; background:#e6f4f1; font-size:.8rem; margin-left:4px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>سؤال‌های ذخیره‌شده</h1>
+        <p class="sub">بانک سؤال درس‌آموز — هر تولید موفق به‌صورت خودکار اینجا ذخیره می‌شود</p>
+      </div>
+      <div class="meta">
+        <a href="/" class="link">حالت ساده</a>
+        <a href="/advanced" class="link">رابط پیشرفته</a>
+      </div>
+    </header>
+
+    <section class="card">
+      <div class="filters">
+        <label class="field"><span>کتاب</span><select id="f-book"><option value="">همهٔ کتاب‌ها</option></select></label>
+        <label class="field"><span>فصل</span><select id="f-chapter"><option value="">همهٔ فصل‌ها</option></select></label>
+        <label class="field"><span>از تاریخ</span><input type="date" id="f-from" /></label>
+        <label class="field"><span>تا تاریخ</span><input type="date" id="f-to" /></label>
+        <button type="button" class="primary" id="btn-filter">اعمال فیلتر</button>
+        <button type="button" class="btn-small" id="btn-reset">پاک کردن فیلتر</button>
+      </div>
+      <p class="hint" id="count-line">…</p>
+      <div class="downloads">
+        <a id="dl-json" href="#">دانلود JSON</a>
+        <a id="dl-csv" href="#">دانلود CSV</a>
+        <a id="dl-md" href="#">دانلود MD</a>
+      </div>
+      <p class="hint" id="bank-path"></p>
+    </section>
+
+    <div id="error" class="error hidden" role="alert"></div>
+    <ol class="qlist" id="qlist"></ol>
+  </div>
+  <script src="/static/bank.js?v=1" defer></script>
+</body>
+</html>

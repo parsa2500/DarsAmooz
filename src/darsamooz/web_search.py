@@ -178,6 +178,9 @@ def search_duckduckgo(
     max_results: int = 8,
     client: httpx.Client | None = None,
 ) -> list[SearchHit]:
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     own = client is None
     client = client or httpx.Client(timeout=30.0, follow_redirects=True)
     try:
@@ -229,6 +232,9 @@ def search_gemini_grounded(
     client: httpx.Client | None = None,
 ) -> tuple[list[SearchHit], dict[str, Any]]:
     """Gemini native generateContent + google_search tool. URLs from grounding metadata only."""
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     import os
 
     key = api_key or provider_api_key("gemini")
@@ -347,6 +353,9 @@ def search_google_cse(
     client: httpx.Client | None = None,
 ) -> list[SearchHit]:
     """One Custom Search JSON API request (= 1 of the 100 free daily queries)."""
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     env_key, env_cx = google_cse_credentials()
     key = api_key or env_key
     engine = cx or env_cx
@@ -448,6 +457,9 @@ def search_tavily(
     client: httpx.Client | None = None,
 ) -> list[SearchHit]:
     """One Tavily Search request (POST /search, Bearer auth, no key in the body)."""
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     key = api_key or tavily_credentials()
     if not key:
         raise WebSearchError("TAVILY_API_KEY تنظیم نشده.")
@@ -554,6 +566,9 @@ def extract_question_excerpts(lines: list[str], *, limit: int = _MAX_EXCERPTS_PE
 
 
 def fetch_page_excerpts(url: str, client: httpx.Client) -> tuple[list[str], str]:
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     host = (urlparse(url).netloc or "").lower()
     if any(host.endswith(d) for d in _SKIP_FETCH_DOMAINS):
         return [], "skipped_video_or_social"
@@ -600,6 +615,9 @@ def web_research(
 
     ``max_queries`` caps search requests for the whole run (all backends together).
     """
+    from darsamooz.finder import require_finder_agents
+
+    require_finder_agents()
     backend = (backend or "auto").strip().lower()
     if backend not in VALID_BACKENDS:
         raise ValueError(f"backend must be one of {VALID_BACKENDS}")
