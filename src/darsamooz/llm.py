@@ -81,9 +81,19 @@ class OpenAICompatibleProvider(LLMProvider):
         settings: Settings | ProviderSettingsView | None = None,
         *,
         model_override: str | None = None,
+        timeout: float = 120.0,
+        temperature: float = 0.4,
+        top_p: float | None = None,
+        hard_deadline: bool = False,
     ):
         self.settings = settings or get_settings()
+        # hard_deadline: کل درخواست (نه فقط فاصلهٔ بین بایت‌ها) باید در timeout تمام شود.
+        # OpenRouter هنگام انتظار برای مدل فاصلهٔ خالی (keep-alive) می‌فرستد و read timeout معمولی هیچ‌وقت نمی‌خورد.
+        self.hard_deadline = hard_deadline
         self._model_override = (model_override or "").strip() or None
+        self.timeout = float(timeout)
+        self.temperature = float(temperature)
+        self.top_p = top_p
         self.last_usage: dict[str, Any] | None = None
         self.last_call: dict[str, Any] | None = None
         self.call_history: list[dict[str, Any]] = []
@@ -120,9 +130,11 @@ class OpenAICompatibleProvider(LLMProvider):
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
             ],
-            "temperature": 0.4,
+            "temperature": self.temperature,
             "response_format": {"type": "json_object"},
         }
+        if self.top_p is not None:
+            payload["top_p"] = float(self.top_p)
         url = self.settings.base_url.rstrip("/") + "/chat/completions"
         self.last_usage = None
         self.last_call = {
@@ -132,13 +144,16 @@ class OpenAICompatibleProvider(LLMProvider):
             "fallback_from": None,
             "fallback_reason": None,
         }
-        with httpx.Client(timeout=120.0) as client:
-            resp = client.post(url, headers=headers, json=payload)
-            if resp.status_code >= 400:
-                raise RuntimeError(
-                    f"LLM request failed HTTP {resp.status_code}: {resp.text[:500]}"
-                )
-            data = resp.json()
+        if self.hard_deadline:
+            data = self._post_with_deadline(url, headers, payload)
+        else:
+            with httpx.Client(timeout=self.timeout) as client:
+                resp = client.post(url, headers=headers, json=payload)
+                if resp.status_code >= 400:
+                    raise RuntimeError(
+                        f"LLM request failed HTTP {resp.status_code}: {resp.text[:500]}"
+                    )
+                data = resp.json()
         usage = data.get("usage")
         if isinstance(usage, dict):
             self.last_usage = {
@@ -165,6 +180,25 @@ class OpenAICompatibleProvider(LLMProvider):
             raise RuntimeError("LLM JSON root must be an object")
         self.call_history.append(dict(self.last_call))
         return parsed
+
+    def _post_with_deadline(self, url: str, headers: dict[str, str], payload: dict[str, Any]) -> Any:
+        import time as _time
+
+        deadline = _time.monotonic() + self.timeout
+        with httpx.Client(timeout=self.timeout) as client:
+            with client.stream("POST", url, headers=headers, json=payload) as resp:
+                buf = bytearray()
+                for chunk in resp.iter_bytes():
+                    buf.extend(chunk)
+                    if _time.monotonic() > deadline:
+                        raise httpx.ReadTimeout(f"model did not answer within {self.timeout:.0f}s (timed out)")
+                text = buf.decode("utf-8", errors="replace")
+                if resp.status_code >= 400:
+                    raise RuntimeError(f"LLM request failed HTTP {resp.status_code}: {text[:500]}")
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(f"Unexpected LLM payload: {text[:300]!r}") from exc
 
 
 class FallbackLLMProvider(LLMProvider):
@@ -270,9 +304,239 @@ class FallbackLLMProvider(LLMProvider):
 
 
 
+# --------------------------------------------------------------- model chain
+
+
+class ModelTimeoutError(TimeoutError):
+    """مدل در زمان تعیین‌شده جواب نداد."""
+
+
+class ChainExhaustedError(RuntimeError):
+    """همهٔ مدل‌های زنجیره (اصلی + جایگزین‌ها) ناموفق بودند."""
+
+    def __init__(self, attempts: list[dict[str, Any]]) -> None:
+        self.attempts = attempts
+        parts = [f"{a['model']}: {a.get('error') or a.get('code')}" for a in attempts]
+        super().__init__("All models in the chain failed. " + " | ".join(parts)[:1500])
+
+    @property
+    def all_rate_limited(self) -> bool:
+        tried = [a for a in self.attempts if a.get("code") != "skipped"]
+        return bool(tried) and all(a.get("code") == "quota" for a in tried)
+
+
+def _attempt_code(exc: BaseException) -> str:
+    if isinstance(exc, (ModelTimeoutError, httpx.TimeoutException, TimeoutError)):
+        return "timeout"
+    msg = str(exc)
+    m = _HTTP_STATUS_RE.search(msg)
+    if m:
+        code = int(m.group(1))
+        if code == 429:
+            return "quota"
+        if code in (401, 403):
+            return "auth"
+        if code == 402:
+            return "credit"
+        if code == 404:
+            return "not_found"
+        if code >= 500:
+            return "upstream"
+        return f"http_{code}"
+    low = msg.lower()
+    if "valid json" in low or "json root" in low or "empty content" in low or "unexpected llm payload" in low:
+        return "bad_json"
+    if isinstance(exc, (httpx.TransportError, ConnectionError)):
+        return "network"
+    if "timed out" in low or "timeout" in low:
+        return "timeout"
+    return "error"
+
+
+ATTEMPT_CODE_FA = {
+    "timeout": "در زمان تعیین‌شده جواب نداد",
+    "quota": "سهمیه/محدودیت نرخ (۴۲۹)",
+    "auth": "کلید API پذیرفته نشد",
+    "credit": "اعتبار کافی نیست (۴۰۲)",
+    "not_found": "مدل پیدا نشد (۴۰۴)",
+    "upstream": "خطای سرور مدل (5xx)",
+    "bad_json": "پاسخ JSON معتبر نداد",
+    "network": "خطای شبکه",
+    "skipped": "به سقف کل زمان رسیدیم",
+    "error": "خطا",
+}
+
+
+class ModelChainProvider(LLMProvider):
+    """زنجیرهٔ مدل‌ها با زمان‌سنج: اول مدل اصلی؛ اگر در model_timeout ثانیه جواب نداد یا خطا داد،
+    مدل جایگزین بعدی. سقف کل زمان total_timeout است.
+
+    هیچ سوییچی بی‌صدا نیست: هر جابه‌جایی با logger.warning ثبت می‌شود و در last_call /
+    call_history / fallback_events برای نمایش در خروجی و رابط کاربری می‌ماند.
+    """
+
+    def __init__(
+        self,
+        settings: Settings | ProviderSettingsView,
+        models: list[str],
+        *,
+        model_timeout: float = 60.0,
+        total_timeout: float = 180.0,
+        temperature: float = 0.8,
+        top_p: float | None = 0.95,
+        fallback_on_rate_limit: bool = True,
+        fallback_on_bad_json: bool = True,
+        client_factory: Any = None,
+        clock: Any = None,
+    ) -> None:
+        if not models:
+            raise RuntimeError("No model configured for the chain.")
+        self.settings = settings
+        self.models = list(dict.fromkeys(m for m in models if m))
+        self.model_timeout = float(model_timeout)
+        self.total_timeout = max(float(total_timeout), float(model_timeout))
+        self.temperature = float(temperature)
+        self.top_p = top_p
+        self.fallback_on_rate_limit = fallback_on_rate_limit
+        self.fallback_on_bad_json = fallback_on_bad_json
+        self._client_factory = client_factory or self._default_client
+        import time as _time
+
+        self._clock = clock or _time.monotonic
+        self.last_usage: dict[str, Any] | None = None
+        self.last_call: dict[str, Any] | None = None
+        self.call_history: list[dict[str, Any]] = []
+        self.fallback_events: list[dict[str, Any]] = []
+
+    @property
+    def provider_label(self) -> str:
+        return getattr(self.settings, "provider_name", "openrouter")
+
+    @property
+    def model_label(self) -> str:
+        return self.models[0]
+
+    @property
+    def last_model(self) -> str | None:
+        return (self.last_call or {}).get("model")
+
+    def _default_client(self, model: str, timeout: float) -> LLMProvider:
+        return OpenAICompatibleProvider(
+            self.settings,
+            model_override=model,
+            timeout=timeout,
+            temperature=self.temperature,
+            top_p=self.top_p,
+            hard_deadline=True,
+        )
+
+    def _should_continue(self, code: str) -> bool:
+        if code == "auth":
+            return False  # همان کلید برای همهٔ مدل‌هاست؛ ادامه بی‌فایده است
+        if code == "quota":
+            return self.fallback_on_rate_limit
+        if code == "bad_json":
+            return self.fallback_on_bad_json
+        return True
+
+    def _call_with_deadline(self, client: LLMProvider, system: str, user: str, timeout: float) -> dict[str, Any]:
+        """زمان‌سنج واقعی (wall-clock): حتی اگر سرور آرام‌آرام بایت بفرستد، بعد از timeout رها می‌کنیم."""
+        import threading
+
+        box: dict[str, Any] = {}
+
+        def run() -> None:
+            try:
+                box["result"] = client.complete_json(system, user)
+            except BaseException as exc:  # noqa: BLE001
+                box["error"] = exc
+
+        # daemon: اگر مدل رها شد، بستن برنامه منتظر این رشته نمی‌ماند
+        th = threading.Thread(target=run, name="llm-chain", daemon=True)
+        th.start()
+        th.join(timeout)
+        if th.is_alive():
+            raise ModelTimeoutError(f"model did not answer within {timeout:.0f}s (timed out)")
+        if "error" in box:
+            raise box["error"]
+        return box["result"]
+
+    def complete_json(self, system: str, user: str) -> dict[str, Any]:
+        start = self._clock()
+        attempts: list[dict[str, Any]] = []
+        for i, model in enumerate(self.models):
+            remaining = self.total_timeout - (self._clock() - start)
+            if remaining < 1:
+                attempts.append({"model": model, "ok": False, "code": "skipped", "error": "total timeout reached", "seconds": 0.0})
+                logger.warning("LLM chain: total timeout %.0fs reached before trying %s", self.total_timeout, model)
+                break
+            timeout = min(self.model_timeout, remaining)
+            client = self._client_factory(model, timeout)
+            t0 = self._clock()
+            try:
+                result = self._call_with_deadline(client, system, user, timeout)
+            except Exception as exc:
+                code = _attempt_code(exc)
+                secs = round(self._clock() - t0, 1)
+                attempts.append({"model": model, "ok": False, "code": code, "error": str(exc)[:300], "seconds": secs})
+                nxt = self.models[i + 1] if i + 1 < len(self.models) else None
+                if nxt and self._should_continue(code):
+                    logger.warning(
+                        "LLM chain: model %s failed (%s after %.1fs); falling back to %s",
+                        model, code, secs, nxt,
+                    )
+                    self.fallback_events.append(
+                        {"from": model, "to": nxt, "code": code, "seconds": secs, "timeout": timeout, "reason": str(exc)[:200]}
+                    )
+                    continue
+                if len(self.models) == 1:
+                    raise  # زنجیرهٔ تک‌مدلی: همان خطای اصلی
+                raise ChainExhaustedError(attempts) from exc
+            secs = round(self._clock() - t0, 1)
+            attempts.append({"model": model, "ok": True, "code": "ok", "seconds": secs})
+            self.last_usage = getattr(client, "last_usage", None)
+            used_fallback = i > 0
+            call = {
+                "provider": self.provider_label,
+                "model": model,
+                "fallback_used": used_fallback,
+                "fallback_from": self.models[0] if used_fallback else None,
+                "fallback_reason": "; ".join(f"{a['model']}: {a['code']}" for a in attempts if not a["ok"]) or None,
+                "attempts": attempts,
+            }
+            self.last_call = call
+            self.call_history.append(dict(call))
+            if used_fallback:
+                logger.warning("LLM chain: answer came from fallback model %s (primary %s)", model, self.models[0])
+            return result
+        raise ChainExhaustedError(attempts)
+
+    def fallback_summary(self) -> dict[str, Any]:
+        history = list(self.call_history)
+        return {
+            "fallback_enabled": len(self.models) > 1,
+            "models_chain": list(self.models),
+            "primary_model": self.models[0],
+            "llm_calls": len(history),
+            "fallback_count": sum(1 for c in history if c.get("fallback_used")),
+            "fallback_events": list(self.fallback_events),
+            "models_used": [c.get("model") for c in history],
+            "call_history": history,
+        }
+
+
+def describe_fallback_event_fa(ev: dict[str, Any]) -> str:
+    """یک جملهٔ فارسی برای نمایش سوییچ به مدل جایگزین."""
+    code = ev.get("code") or "error"
+    why = ATTEMPT_CODE_FA.get(code, code)
+    if code == "timeout" and ev.get("timeout"):
+        why = f"در {float(ev['timeout']):.0f} ثانیه جواب نداد"
+    return f"مدل «{ev.get('from')}» {why}؛ سوییچ به مدل جایگزین «{ev.get('to')}»."
+
+
 def provider_call_summary(provider: LLMProvider, *, settings: Settings | None = None) -> dict[str, Any]:
     """Normalize per-run LLM visibility fields for metrics.json / UI."""
-    if isinstance(provider, FallbackLLMProvider):
+    if isinstance(provider, (FallbackLLMProvider, ModelChainProvider)):
         return provider.fallback_summary()
     history = list(getattr(provider, "call_history", []) or [])
     # If history empty but last_call exists, include it

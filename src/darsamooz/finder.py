@@ -18,6 +18,15 @@ _TRUE = {"1", "true", "yes", "on", "enable", "enabled"}
 
 
 def finder_agents_enabled() -> bool:
+    """data/settings.json (صفحهٔ /settings) اگر مقدار داشته باشد، وگرنه FINDER_AGENTS_ENABLED در .env."""
+    try:
+        from darsamooz.app_settings import read_overrides
+
+        over = read_overrides()
+        if "finder_agents_enabled" in over:
+            return bool(over["finder_agents_enabled"])
+    except Exception:  # noqa: BLE001
+        pass
     raw = (os.environ.get("FINDER_AGENTS_ENABLED") or "").strip().lower()
     return raw in _TRUE
 

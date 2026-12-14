@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>درس‌آموز — تنظیمات</title>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/static/simple.css?v=3" />
+  <style>
+    .wrap { max-width: 920px; }
+    .check { display:flex; gap:8px; align-items:center; margin:6px 0; }
+    .check input { width:auto; }
+    input[type=text], input[type=number] { font:inherit; padding:8px; border:1px solid var(--line); border-radius:4px; width:100%; }
+    textarea.mono, input.mono { font-family: Consolas, monospace; direction:ltr; text-align:left; }
+    .types { display:flex; flex-wrap:wrap; gap:4px 18px; }
+    .env { font-size:.75rem; color:#7a9095; direction:ltr; display:inline-block; }
+    .over { color:#b45309; font-size:.75rem; }
+    table { width:100%; border-collapse:collapse; font-size:.85rem; }
+    th, td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:right; }
+    .ok-msg { padding:10px 14px; background:#e6f4f1; border:1px solid #9fd3c9; border-radius:4px; margin-bottom:16px; }
+    .btns { display:flex; gap:10px; flex-wrap:wrap; }
+    .btn-small { font:inherit; padding:6px 14px; border:1px solid var(--line); background:#fff; border-radius:4px; cursor:pointer; }
+    .free-list { max-height:220px; overflow:auto; border:1px solid var(--line); border-radius:4px; padding:6px; direction:ltr; font-family:Consolas, monospace; font-size:.8rem; }
+    .free-list button { font:inherit; font-size:.75rem; margin-left:6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <h1>تنظیمات</h1>
+        <p class="sub">همهٔ تنظیم‌های تولید تست؛ ذخیره در data/settings.json (کلید API اینجا ذخیره نمی‌شود و فقط در .env می‌ماند)</p>
+      </div>
+      <div class="meta">
+        <a href="/" class="link">حالت ساده</a>
+        <a href="/bank" class="link">سؤال‌های ذخیره‌شده</a>
+        <a href="/advanced" class="link">رابط پیشرفته</a>
+      </div>
+    </header>
+
+    <div id="ok" class="ok-msg hidden" role="status"></div>
+    <div id="error" class="error hidden" role="alert"></div>
+
+    <form id="settings-form" autocomplete="off">
+      <section class="card">
+        <h2>۱. مدل اصلی و مدل‌های جایگزین (fallback)</h2>
+        <p class="hint" id="provider-line">…</p>
+        <label class="field"><span>مدل اصلی <span class="env" data-env="primary_model"></span> <span class="over" data-over="primary_model"></span></span>
+          <input id="primary_model" class="mono" type="text" list="free-models" />
+        </label>
+        <label class="check"><input type="checkbox" id="fallback_enabled" /> مدل‌های جایگزین روشن باشند <span class="env" data-env="fallback_enabled"></span> <span class="over" data-over="fallback_enabled"></span></label>
+        <label class="field"><span>فهرست مدل‌های جایگزین به ترتیب اولویت (هر خط یک مدل) <span class="env" data-env="fallback_models"></span> <span class="over" data-over="fallback_models"></span></span>
+          <textarea id="fallback_models" class="mono" rows="5"></textarea>
+        </label>
+        <div class="btns">
+          <button type="button" class="btn-small" id="btn-free">دریافت فهرست زندهٔ مدل‌های رایگان OpenRouter</button>
+          <button type="button" class="btn-small" id="btn-default-fb">برگرداندن فهرست پیش‌فرض</button>
+        </div>
+        <div id="free-box" class="free-list hidden"></div>
+        <datalist id="free-models"></datalist>
+        <div class="row" style="margin-top:12px">
+          <label class="field"><span>مهلت هر مدل (ثانیه) <span class="env" data-env="model_timeout_seconds"></span> <span class="over" data-over="model_timeout_seconds"></span></span>
+            <input id="model_timeout_seconds" type="number" min="5" max="900" step="5" />
+          </label>
+          <label class="field"><span>سقف کل زمان یک درخواست (ثانیه) <span class="env" data-env="total_timeout_seconds"></span> <span class="over" data-over="total_timeout_seconds"></span></span>
+            <input id="total_timeout_seconds" type="number" min="5" max="900" step="5" />
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="fallback_on_rate_limit" /> با خطای ۴۲۹ (سهمیه/محدودیت نرخ) هم به مدل بعدی برو <span class="env" data-env="fallback_on_rate_limit"></span></label>
+        <label class="check"><input type="checkbox" id="fallback_on_bad_json" /> اگر مدل JSON معتبر نداد، مدل بعدی را امتحان کن <span class="env" data-env="fallback_on_bad_json"></span></label>
+        <p class="hint">اگر مدل اصلی در «مهلت هر مدل» جواب ندهد یا خطا بدهد، مدل بعدی فهرست امتحان می‌شود. هر سوییچ در نتیجه با پیام فارسی نشان داده می‌شود و مدلی که واقعاً جواب داده کنار هر سؤال در بانک ذخیره می‌شود. توجه: سهمیهٔ رایگان OpenRouter (روزی ۵۰ درخواست) برای کل حساب است، نه برای هر مدل.</p>
+      </section>
+
+      <section class="card">
+        <h2>۲. خلاقیت</h2>
+        <div class="row">
+          <label class="field"><span>temperature (۰ تا ۲؛ بیشتر = خلاق‌تر) <span class="env" data-env="temperature"></span> <span class="over" data-over="temperature"></span></span>
+            <input id="temperature" type="number" min="0" max="2" step="0.05" />
+          </label>
+          <label class="field"><span>top_p (۰ تا ۱) <span class="env" data-env="top_p"></span> <span class="over" data-over="top_p"></span></span>
+            <input id="top_p" type="number" min="0.05" max="1" step="0.05" />
+          </label>
+        </div>
+        <p class="field"><span>نوع سؤال‌ها (الگوها بین این نوع‌ها می‌چرخند) <span class="env" data-env="question_types"></span> <span class="over" data-over="question_types"></span></span></p>
+        <div class="types" id="question_types"></div>
+      </section>
+
+      <section class="card">
+        <h2>۳. الگوهای آزمون (کنکور، نهایی، …)</h2>
+        <label class="check"><input type="checkbox" id="patterns_enabled" /> از الگوهای ذخیره‌شده در data/patterns استفاده شود <span class="env" data-env="patterns_enabled"></span></label>
+        <label class="field"><span>سبک پیش‌فرض آزمون <span class="env" data-env="exam_style"></span> <span class="over" data-over="exam_style"></span></span>
+          <select id="exam_style"></select>
+        </label>
+        <p class="hint" id="patterns-line"></p>
+        <table id="patterns-table"><thead><tr><th>فایل</th><th>عنوان</th><th>سبک‌ها</th><th>الگو</th><th>منبع</th></tr></thead><tbody></tbody></table>
+      </section>
+
+      <section class="card">
+        <h2>۴. تاریخچه و تست‌های قدیمی</h2>
+        <label class="check"><input type="checkbox" id="history_enabled" /> سؤال‌های قبلی همین کتاب/فصل به مدل داده شود تا تکرار نکند <span class="env" data-env="history_enabled"></span></label>
+        <label class="field"><span>چند سؤال قبلی در پرامپت بیاید <span class="env" data-env="history_count"></span> <span class="over" data-over="history_count"></span></span>
+          <input id="history_count" type="number" min="0" max="300" step="1" />
+        </label>
+        <label class="check"><input type="checkbox" id="bank_delete_enabled" /> اجازهٔ حذف دستی سؤال از بانک (پیش‌فرض خاموش؛ تست‌ها هیچ‌وقت خودکار حذف یا بازنویسی نمی‌شوند) <span class="env" data-env="bank_delete_enabled"></span></label>
+      </section>
+
+      <section class="card">
+        <h2>۵. ایجنت‌های یابنده</h2>
+        <label class="check"><input type="checkbox" id="finder_agents_enabled" /> ایجنت‌های یابنده (جست‌وجوی وب، تشخیص موضوع، بستهٔ الگوی وب) روشن باشند <span class="env" data-env="finder_agents_enabled"></span> <span class="over" data-over="finder_agents_enabled"></span></label>
+        <p class="hint">پیش‌فرض خاموش است. الگوهای آزمون بالا ایستا و داخل برنامه‌اند و به این گزینه نیازی ندارند.</p>
+      </section>
+
+      <div class="btns">
+        <button type="submit" class="primary" id="btn-save">ذخیرهٔ تنظیمات</button>
+        <button type="button" class="btn-small" id="btn-reset">برگشت به مقدارهای .env</button>
+      </div>
+      <p class="hint" id="path-line"></p>
+    </form>
+  </div>
+  <script src="/static/settings.js?v=1" defer></script>
+</body>
+</html>

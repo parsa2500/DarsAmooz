@@ -17,6 +17,7 @@
       <div class="meta">
         <span id="model-line">…</span>
         <a href="/bank" class="link">سؤال‌های ذخیره‌شده</a>
+        <a href="/settings" class="link">تنظیمات</a>
         <a href="/advanced" class="link">رابط پیشرفته</a>
       </div>
     </header>
@@ -81,7 +82,17 @@
               <option value="C2">C2</option>
             </select>
           </label>
+          <label class="field"><span>سبک آزمون</span>
+            <select id="exam_style">
+              <option value="">از تنظیمات</option>
+              <option value="konkur">کنکور سراسری</option>
+              <option value="nahayi">امتحان نهایی / مدرسه</option>
+              <option value="general">عمومی</option>
+              <option value="cefr">زبان انگلیسی (CEFR)</option>
+            </select>
+          </label>
         </div>
+        <label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="use_history" checked style="width:auto" /> سؤال‌های قبلی همین منبع تکرار نشود (تاریخچهٔ بانک)</label>
         <p class="hint">برای کتاب انگلیسی، سطح CEFR واژگان و دستور را محدود می‌کند (مثلاً Evolve 2 = A2). برای کتاب فارسی همان دشواری قبلی کافی است. برای ۵ سؤال فقط ۱ درخواست به مدل می‌رود. سهمیهٔ رایگان OpenRouter روزی ۵۰ درخواست است.</p>
       </fieldset>
 
@@ -90,6 +101,7 @@
 
     <div id="status" class="status hidden" role="status"></div>
     <div id="error" class="error hidden" role="alert"></div>
+    <div id="fallback" class="status hidden" role="status" style="background:#fff7e6;border-color:#f5c36b"></div>
 
     <section id="results" class="hidden">
       <div class="card">
@@ -100,6 +112,6 @@
       <ol id="qlist" class="qlist"></ol>
     </section>
   </div>
-  <script src="/static/simple.js?v=2" defer></script>
+  <script src="/static/simple.js?v=3" defer></script>
 </body>
 </html>

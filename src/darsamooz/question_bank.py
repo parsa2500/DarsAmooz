@@ -222,9 +222,13 @@ def _where(
     date_from: str | None,
     date_to: str | None,
     language: str | None = None,
+    run_id: str | None = None,
 ) -> tuple[str, list[Any]]:
     clauses: list[str] = []
     params: list[Any] = []
+    if run_id:
+        clauses.append("run_id = ?")
+        params.append(run_id)
     if book:
         clauses.append("book_slug = ?")
         params.append(book)
@@ -275,8 +279,9 @@ def list_questions(
     limit: int | None = None,
     offset: int = 0,
     path: Path | None = None,
+    run_id: str | None = None,
 ) -> list[dict[str, Any]]:
-    where, params = _where(book, chapter, date_from, date_to, language)
+    where, params = _where(book, chapter, date_from, date_to, language, run_id)
     sql = f"SELECT * FROM questions{where} ORDER BY created_at DESC, id DESC"
     if limit is not None:
         sql += " LIMIT ? OFFSET ?"
@@ -294,8 +299,9 @@ def count_questions(
     date_to: str | None = None,
     language: str | None = None,
     path: Path | None = None,
+    run_id: str | None = None,
 ) -> int:
-    where, params = _where(book, chapter, date_from, date_to, language)
+    where, params = _where(book, chapter, date_from, date_to, language, run_id)
     with _connect(settings, path) as conn:
         return int(conn.execute(f"SELECT COUNT(*) FROM questions{where}", params).fetchone()[0])
 
@@ -318,6 +324,102 @@ def facets(settings: Settings | None = None, path: Path | None = None) -> dict[s
         ]
         total = int(conn.execute("SELECT COUNT(*) FROM questions").fetchone()[0])
     return {"books": books, "chapters": chapters, "total": total}
+
+
+def recent_stems(
+    book_slug: str,
+    chapter: int | None = None,
+    *,
+    limit: int = 40,
+    settings: Settings | None = None,
+    path: Path | None = None,
+) -> list[str]:
+    """جدیدترین صورت سؤال‌های ذخیره‌شده برای همین کتاب (و فصل) — برای «تکرار نکن» در پرامپت."""
+    if limit <= 0 or not book_slug:
+        return []
+    sql = "SELECT stem FROM questions WHERE book_slug = ?"
+    params: list[Any] = [book_slug]
+    if chapter is not None:
+        sql += " AND chapter = ?"
+        params.append(int(chapter))
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
+    params.append(int(limit))
+    with _connect(settings, path) as conn:
+        return [r[0] for r in conn.execute(sql, params).fetchall()]
+
+
+def existing_stem_norms(
+    book_slug: str, *, settings: Settings | None = None, path: Path | None = None
+) -> set[str]:
+    """همهٔ صورت‌های نرمال‌شدهٔ این کتاب (برای رد سؤال تکراری قبل از نمایش)."""
+    if not book_slug:
+        return set()
+    with _connect(settings, path) as conn:
+        return {r[0] for r in conn.execute("SELECT stem_norm FROM questions WHERE book_slug = ?", (book_slug,))}
+
+
+_PATTERN_TAG = re.compile(r'"exam_pattern:([A-Za-z0-9_.-]+)"')
+
+
+def pattern_usage(
+    book_slug: str,
+    chapter: int | None = None,
+    *,
+    limit: int = 200,
+    settings: Settings | None = None,
+    path: Path | None = None,
+) -> dict[str, int]:
+    """چند بار هر الگوی آزمون در سؤال‌های اخیر این کتاب/فصل به کار رفته (برای چرخش الگوها)."""
+    if not book_slug:
+        return {}
+    sql = "SELECT question_json FROM questions WHERE book_slug = ?"
+    params: list[Any] = [book_slug]
+    if chapter is not None:
+        sql += " AND chapter = ?"
+        params.append(int(chapter))
+    sql += " ORDER BY created_at DESC, id DESC LIMIT ?"
+    params.append(int(limit))
+    counts: dict[str, int] = {}
+    with _connect(settings, path) as conn:
+        for (qj,) in conn.execute(sql, params):
+            for pid in _PATTERN_TAG.findall(qj or ""):
+                counts[pid] = counts.get(pid, 0) + 1
+    return counts
+
+
+def list_runs(
+    settings: Settings | None = None,
+    *,
+    book: str | None = None,
+    limit: int = 200,
+    path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """اجراهای قبلی (هر تولید یک run_id دارد) — برای دیدن تست‌های قدیمی به تفکیک اجرا."""
+    sql = (
+        "SELECT run_id, book_slug, MAX(book_title) AS book_title, MIN(chapter) AS chapter, "
+        "MAX(model) AS model, MIN(created_at) AS created_at, MAX(mode) AS mode, COUNT(*) AS n "
+        "FROM questions WHERE run_id IS NOT NULL AND run_id != ''"
+    )
+    params: list[Any] = []
+    if book:
+        sql += " AND book_slug = ?"
+        params.append(book)
+    sql += " GROUP BY run_id, book_slug ORDER BY created_at DESC LIMIT ?"
+    params.append(int(limit))
+    with _connect(settings, path) as conn:
+        return [
+            {
+                "run_id": r["run_id"],
+                "book_slug": r["book_slug"],
+                "book_title": r["book_title"],
+                "chapter": r["chapter"],
+                "model": r["model"],
+                "created_at": r["created_at"],
+                "mode": r["mode"],
+                "count": r["n"],
+            }
+            for r in conn.execute(sql, params).fetchall()
+        ]
 
 
 def delete_question(bank_id: int, settings: Settings | None = None, path: Path | None = None) -> bool:

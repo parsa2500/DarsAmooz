@@ -204,10 +204,17 @@ def test_simple_generation_saved_to_bank(tmp_path):
         assert key in r
     assert r["book_slug"] == "physics10-riazi-110209" and r["mode"] == "simple"
     assert r["model"] == "openrouter/mock-model" and r["run_id"] == res.prefix and r["source_quote"]
-    # اجرای دوباره همان سؤال‌ها → تکراری
+    # اجرای دوباره همان سؤال‌ها بدون تاریخچه → بانک تکراری‌ها را نادیده می‌گیرد (بازنویسی نمی‌کند)
     res2 = generate_simple(s, text=TEXT, label="phys10-ch1", title="فیزیک", chapter=1, count=2,
-                           provider=MockLLM({"questions": [Q1, Q2]}), book_slug="physics10-riazi-110209")
+                           provider=MockLLM({"questions": [Q1, Q2]}), book_slug="physics10-riazi-110209",
+                           use_history=False)
     assert res2.bank["added"] == 0 and res2.bank["duplicates"] == 2
+    # با تاریخچه (پیش‌فرض) → همان سؤال‌ها قبل از نمایش رد می‌شوند و بانک دست نمی‌خورد
+    res3 = generate_simple(s, text=TEXT, label="phys10-ch1", title="فیزیک", chapter=1, count=2,
+                           provider=MockLLM({"questions": [Q1, Q2]}), book_slug="physics10-riazi-110209")
+    assert not res3.questions and res3.history_used == 2
+    assert all(d["reason"] == "تکراری با سؤال‌های قبلی بانک" for d in res3.dropped)
+    assert len(qb.list_questions(s)) == 2
 
 
 def test_advanced_persist_saved_to_bank(tmp_path):
@@ -297,6 +304,10 @@ def test_bank_api_endpoints(tmp_path, monkeypatch):
         assert r.status_code == 200 and r.content
     assert c.get("/api/bank/export.exe").status_code in (400, 404, 422)
     bid = c.get("/api/bank").json()["items"][0]["bank_id"]
+    # پیش‌فرض: حذف خاموش است تا تست‌های قدیمی حفظ شوند
+    assert c.delete(f"/api/bank/{bid}", params={"confirm": "true"}).status_code == 403
+    assert c.get("/api/bank").json()["delete_enabled"] is False
+    monkeypatch.setenv("BANK_DELETE_ENABLED", "true")
     assert c.delete(f"/api/bank/{bid}").status_code == 400  # بدون تأیید
     assert c.delete(f"/api/bank/{bid}", params={"confirm": "true"}).status_code == 200
     assert c.get("/api/bank").json()["total"] == 1

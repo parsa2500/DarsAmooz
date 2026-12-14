@@ -4,6 +4,7 @@ const EN_LETTERS = ["A", "B", "C", "D"];
 const DIFF_FA = { easy: "آسان", medium: "متوسط", hard: "سخت" };
 const REVIEW_FA = { pending: "در انتظار", approved: "تأیید", rejected: "رد", needs_review: "نیاز به بازبینی" };
 let facets = { books: [], chapters: [] };
+let deleteEnabled = false;
 
 function filters() {
   const p = new URLSearchParams();
@@ -11,6 +12,7 @@ function filters() {
   if ($("f-chapter").value) p.set("chapter", $("f-chapter").value);
   if ($("f-from").value) p.set("date_from", $("f-from").value);
   if ($("f-to").value) p.set("date_to", $("f-to").value);
+  if ($("f-run").value) p.set("run_id", $("f-run").value);
   return p;
 }
 
@@ -60,7 +62,7 @@ function renderItem(it) {
     if (!r.ok) { showError("حذف ناموفق بود."); return; }
     load();
   });
-  head.appendChild(del);
+  if (deleteEnabled) head.appendChild(del);
   li.appendChild(head);
   const letters = en ? EN_LETTERS : FA_LETTERS;
   const ol = el("ul", "opts");
@@ -78,6 +80,7 @@ function renderItem(it) {
     DIFF_FA[it.difficulty] || it.difficulty,
     "بازبینی: " + (REVIEW_FA[it.review_status] || it.review_status || "—"),
     it.model,
+    ((it.tags || []).find((t) => t.startsWith("exam_pattern:")) || "").replace("exam_pattern:", "الگو: ") || null,
     (it.created_at || "").replace("T", " ").slice(0, 16),
   ].filter(Boolean);
   meta.textContent = bits.join(" · ");
@@ -91,6 +94,23 @@ function showError(msg) {
   $("error").classList.remove("hidden");
 }
 
+async function loadRuns() {
+  const book = $("f-book").value;
+  const r = await fetch("/api/bank/runs" + (book ? "?book=" + encodeURIComponent(book) : ""));
+  if (!r.ok) return;
+  const d = await r.json();
+  const sel = $("f-run");
+  const cur = sel.value;
+  sel.innerHTML = "";
+  sel.appendChild(new Option("همهٔ اجراها", ""));
+  for (const run of d.runs) {
+    const label = (run.created_at || "").replace("T", " ").slice(0, 16) + " · " + (run.book_title || run.book_slug) +
+      (run.chapter ? " · فصل " + run.chapter : "") + " · " + run.count + " سؤال" + (run.model ? " · " + run.model : "");
+    sel.appendChild(new Option(label, run.run_id));
+  }
+  if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
+}
+
 async function load() {
   $("error").classList.add("hidden");
   const p = filters();
@@ -98,6 +118,7 @@ async function load() {
   if (!r.ok) { showError("خواندن بانک ناموفق بود."); return; }
   const d = await r.json();
   facets = d.facets || facets;
+  deleteEnabled = !!d.delete_enabled;
   fillBooks();
   fillChapters();
   $("count-line").innerHTML = "";
@@ -112,9 +133,10 @@ async function load() {
 }
 
 $("btn-filter").addEventListener("click", load);
-$("f-book").addEventListener("change", () => { fillChapters(); load(); });
+$("f-book").addEventListener("change", () => { fillChapters(); $("f-run").value = ""; loadRuns().then(load); });
+$("f-run").addEventListener("change", load);
 $("btn-reset").addEventListener("click", () => {
-  $("f-book").value = ""; $("f-chapter").value = ""; $("f-from").value = ""; $("f-to").value = "";
+  $("f-book").value = ""; $("f-chapter").value = ""; $("f-from").value = ""; $("f-to").value = ""; $("f-run").value = "";
   load();
 });
-load();
+loadRuns().then(load);

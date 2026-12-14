@@ -1,0 +1,241 @@
+{
+  "id": "cefr_english",
+  "title_fa": "تست زبان انگلیسی: CEFR، IELTS و کنکور زبان",
+  "version": 1,
+  "description_fa": "قالب‌های رایج تست زبان: واژگان در بافت، گرامر، کلوز، درک مطلب (ایده اصلی، جزئیات بازنویسی‌شده، استنباط، مرجع ضمیر)، کاربرد زبان و ترتیب واژه. بودجه‌بندی کنکور زبان عمومی: واژگان ۸، گرامر ۴، کلوز ۵، درک مطلب ۸ (۲۵ تست).",
+  "exam_styles": [
+    "cefr"
+  ],
+  "languages": [
+    "en"
+  ],
+  "subjects": [
+    "english"
+  ],
+  "sources": [
+    {
+      "id": "konkuronline",
+      "title": "بودجه بندی زبان کنکور (کنکور آنلاین)",
+      "url": "https://www.konkuronline.com/concour-language-budgeting/",
+      "accessed": "2026-12-14",
+      "note_fa": "زبان عمومی: واژگان ۸، گرامر ۴، کلوز ۵، درک مطلب ۸ (از خلاصهٔ نتیجهٔ جست‌وجو؛ صفحه هنگام دریافت خطای ۵۰۰ داد)"
+    },
+    {
+      "id": "hirad1406",
+      "title": "بودجه بندی سوالات کنکور زبان ۱۴۰۶ (هیراد)",
+      "url": "https://www.hiradenglish.com/english-language-entrance-exam-question-distribution-1406/",
+      "accessed": "2026-12-14",
+      "note_fa": "زبان تخصصی ۷۰ سؤال در ۱۰۵ دقیقه؛ واژگان ۱۵، درک مطلب ۲۰، گرامر ۱۰، ترتیب واژه ۵، کلوز ۱۰، کاربرد زبان ۱۰ (از خلاصهٔ نتیجهٔ جست‌وجو)"
+    },
+    {
+      "id": "ielts_distractors",
+      "title": "How to avoid distractors in the IELTS Reading test (IELTS.org)",
+      "url": "https://ielts.org/news-and-insights/how-to-avoid-distractors-in-the-ielts-reading-test",
+      "accessed": "2026-12-14",
+      "note_fa": "گزینهٔ انحرافی با تکرار واژه‌ای از متن؛ پاسخ درست معمولاً بازنویسی (paraphrase) است؛ ترتیب سؤال‌ها با ترتیب متن"
+    },
+    {
+      "id": "idp_mc",
+      "title": "Master IELTS Reading Multiple-Choice Questions (IDP)",
+      "url": "https://ielts.idp.com/prepare/article-how-to-answer-multiple-choice-in-the-ielts-reading-test",
+      "accessed": "2026-12-14",
+      "note_fa": "قالب سؤال یا جملهٔ ناتمام با چهار پایان"
+    },
+    {
+      "id": "cambridge_rn72",
+      "title": "Cambridge Research Notes 72 — distractor generation",
+      "url": "https://www.cambridgeenglish.org/Images/526186-research-notes-72.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "گزینه‌های انحرافی گرامر/واژگان از پاسخ‌های غلط رایج زبان‌آموزان"
+    },
+    {
+      "id": "cambridge_iw",
+      "title": "The Cambridge approach to item writing (slides)",
+      "url": "https://assets.cambridgeenglish.org/webinars/the-cambridge-approch-to-item-writing-slides.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "اجزای تکلیف: rubric، stem، options؛ نقش راهنمای نویسندهٔ سؤال"
+    }
+  ],
+  "style_rules": [
+    "Keep every stem, option and explanation within the CEFR level of the unit; test language that actually appears in the TEXT.",
+    "In reading items the key should paraphrase the TEXT, while a distractor may reuse an exact word from the relevant sentence but with the wrong meaning (word-matching trap).",
+    "Grammar/vocabulary distractors should be common learner errors (wrong tense, wrong word form, false friend, wrong preposition/collocation), all grammatically possible in isolation.",
+    "Options must be the same part of speech and similar length; only one option fits both grammar and meaning."
+  ],
+  "patterns": [
+    {
+      "id": "cefr.vocab_in_context",
+      "name_fa": "واژه در بافت",
+      "question_type": "vocabulary",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "A sentence (from or close to the TEXT) with a blank or an underlined word; ask for the word that best fits / the closest meaning in this context.",
+      "distractor_tips": [
+        "Same part of speech; one distractor is a word that looks or sounds similar; one is a related word with the wrong nuance."
+      ],
+      "sources": [
+        "konkuronline",
+        "cambridge_rn72"
+      ]
+    },
+    {
+      "id": "cefr.collocation",
+      "name_fa": "هم‌آیی واژه‌ها (collocation)",
+      "question_type": "vocabulary",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Test a collocation or phrasal verb used in the TEXT (verb+noun, adjective+noun, verb+preposition) with a gap.",
+      "distractor_tips": [
+        "Use verbs/prepositions that learners often confuse (make/do, in/on/at)."
+      ],
+      "sources": [
+        "cambridge_rn72"
+      ]
+    },
+    {
+      "id": "cefr.word_form",
+      "name_fa": "شکل کلمه (word form)",
+      "question_type": "grammar",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Gap-fill where the options are different forms of the same word family from the TEXT (noun/verb/adjective/adverb).",
+      "distractor_tips": [
+        "All four options from one word family."
+      ],
+      "sources": [
+        "cambridge_rn72"
+      ]
+    },
+    {
+      "id": "cefr.grammar_tense",
+      "name_fa": "گرامر: زمان فعل و ساختار",
+      "question_type": "grammar",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Gap-fill testing a grammar point that appears in the TEXT (tense, passive, conditionals, comparatives, modals, gerund/infinitive).",
+      "distractor_tips": [
+        "Distractors are the typical learner errors for that structure."
+      ],
+      "sources": [
+        "konkuronline",
+        "cambridge_rn72"
+      ]
+    },
+    {
+      "id": "cefr.connector",
+      "name_fa": "گرامر: حرف ربط و پیوند جمله",
+      "question_type": "grammar",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Gap between two clauses/sentences from the TEXT; ask for the connector that shows the right logical relation (because, although, so, however, unless …).",
+      "distractor_tips": [
+        "Connectors with the opposite logical relation."
+      ],
+      "sources": [
+        "konkuronline"
+      ]
+    },
+    {
+      "id": "cefr.cloze_line",
+      "name_fa": "کلوز (بند کوتاه)",
+      "question_type": "grammar",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Give two or three consecutive sentences from the TEXT with ONE blank and ask which option completes the passage (meaning + grammar).",
+      "distractor_tips": [
+        "One distractor is grammatical but breaks the meaning of the passage."
+      ],
+      "sources": [
+        "konkuronline",
+        "hirad1406"
+      ]
+    },
+    {
+      "id": "cefr.reading_main_idea",
+      "name_fa": "درک مطلب: ایدهٔ اصلی",
+      "question_type": "reading",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask for the main idea / best title / writer's purpose of a paragraph in the TEXT.",
+      "distractor_tips": [
+        "Too narrow (one detail) and too broad options."
+      ],
+      "sources": [
+        "ielts_distractors",
+        "konkuronline"
+      ]
+    },
+    {
+      "id": "cefr.reading_detail",
+      "name_fa": "درک مطلب: جزئیات با بازنویسی",
+      "question_type": "reading",
+      "cognitive_level": "understand",
+      "difficulty": "easy",
+      "instruction": "Ask about a specific detail; write the key as a paraphrase, not a copy of the TEXT.",
+      "distractor_tips": [
+        "Word-matching distractor: repeats a word from the relevant sentence but states something else."
+      ],
+      "sources": [
+        "ielts_distractors",
+        "idp_mc"
+      ]
+    },
+    {
+      "id": "cefr.reading_inference",
+      "name_fa": "درک مطلب: استنباط",
+      "question_type": "reading",
+      "cognitive_level": "analyze",
+      "difficulty": "hard",
+      "instruction": "Ask what can be inferred / what the writer implies from the TEXT; the key is not stated word-for-word but clearly follows.",
+      "distractor_tips": [
+        "Statements that are true in real life but not supported by the TEXT."
+      ],
+      "sources": [
+        "ielts_distractors"
+      ]
+    },
+    {
+      "id": "cefr.reading_reference",
+      "name_fa": "درک مطلب: مرجع ضمیر / معنی واژه در متن",
+      "question_type": "reading",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask what a pronoun (it, they, this) or a word in a specific sentence of the TEXT refers to / means.",
+      "distractor_tips": [
+        "Nouns that appear near the pronoun but are not its referent."
+      ],
+      "sources": [
+        "konkuronline"
+      ]
+    },
+    {
+      "id": "cefr.functional",
+      "name_fa": "کاربرد زبان / گفت‌وگو",
+      "question_type": "application",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "A short dialogue or situation; ask for the most appropriate response or expression, using functional language from the TEXT.",
+      "distractor_tips": [
+        "Grammatically correct but socially/pragmatically inappropriate replies."
+      ],
+      "sources": [
+        "hirad1406"
+      ]
+    },
+    {
+      "id": "cefr.word_order",
+      "name_fa": "ترتیب واژه",
+      "question_type": "grammar",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Ask which option puts the given words in the correct order to make a sentence from (or like) the TEXT.",
+      "distractor_tips": [
+        "Common learner word-order errors (adverb position, question order)."
+      ],
+      "sources": [
+        "hirad1406"
+      ],
+      "keep_option_order": false
+    }
+  ]
+}

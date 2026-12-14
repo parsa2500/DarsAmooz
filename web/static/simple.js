@@ -62,9 +62,13 @@
     });
     sel.value = meta.default_book_slug;
     fillChapters();
+    const app = meta.app_settings || {};
+    const chain = app.models_chain || [];
     $("model-line").textContent = meta.has_api_key
-      ? `مدل: ${meta.provider} / ${meta.model || "—"}`
+      ? `مدل: ${meta.provider} / ${chain[0] || meta.model || "—"}` +
+        (chain.length > 1 ? ` (+${chain.length - 1} جایگزین، مهلت هر مدل ${app.model_timeout_seconds} ثانیه)` : "")
       : "کلید API در .env تنظیم نشده است";
+    if (app.history_enabled === false) $("use_history").checked = false;
   }
 
   function renderResult(data) {
@@ -73,10 +77,17 @@
     const letters = lang === "en" ? LETTERS_EN : LETTERS_FA;
     $("summary").textContent =
       `درخواست: ${s.requested} | پذیرفته: ${s.accepted} | ردشده در بررسی محلی: ${s.dropped} | ` +
-      `درخواست به مدل: ${s.llm_calls} | مدل: ${s.provider}/${s.model}` +
+      `درخواست به مدل: ${s.llm_calls} | مدلی که جواب داد: ${s.provider}/${s.model_used || s.model}` +
+      (s.exam_style ? ` | سبک: ${s.exam_style}` : "") +
+      (s.history_used ? ` | سؤال قبلی در پرامپت: ${s.history_used}` : "") +
+      (s.patterns_used && s.patterns_used.length ? ` | الگوها: ${[...new Set(s.patterns_used)].length}` : "") +
       (s.language ? ` | زبان: ${s.language}` : "") +
       (s.level ? ` | سطح: ${s.level}` : "") +
       (s.errors && s.errors.length ? ` | هشدار: ${s.errors.join(" ")}` : "");
+    const fb = $("fallback");
+    const fbm = s.fallback_messages || [];
+    fb.textContent = fbm.length ? "⚠ مدل جایگزین استفاده شد: " + fbm.join(" ") : "";
+    show(fb, fbm.length > 0);
     const dl = $("downloads");
     dl.innerHTML = "";
     [["json", "JSON"], ["csv", "CSV"], ["md", "Markdown"]].forEach(([k, label]) => {
@@ -105,7 +116,8 @@
       const ex = document.createElement("div");
       ex.className = "qmeta";
       const mark = q.correct_letter || letters[q.correct_index];
-      ex.textContent = `پاسخ: ${mark} — ${q.explanation} (${DIFF[q.difficulty] || q.difficulty})`;
+      const pat = (q.tags || []).find((t) => t.startsWith("exam_pattern:"));
+      ex.textContent = `پاسخ: ${mark} — ${q.explanation} (${DIFF[q.difficulty] || q.difficulty})` + (pat ? ` · الگو: ${pat.split(":")[1]}` : "");
       const quote = document.createElement("div");
       quote.className = "quote";
       quote.textContent = `نقل از متن: «${q.source_quote}»`;
@@ -136,8 +148,11 @@
     fd.append("difficulty", $("difficulty").value);
     fd.append("language", $("language").value || "auto");
     if ($("level").value) fd.append("level", $("level").value);
+    if ($("exam_style").value) fd.append("exam_style", $("exam_style").value);
+    fd.append("use_history", $("use_history").checked ? "true" : "false");
+    show($("fallback"), false);
     $("go").disabled = true;
-    $("status").textContent = "در حال ساخت تست… (۱ تا ۲ درخواست به مدل؛ ممکن است تا دو دقیقه طول بکشد)";
+    $("status").textContent = "در حال ساخت تست… (۱ تا ۲ درخواست؛ اگر مدل اصلی دیر جواب دهد، مدل جایگزین امتحان می‌شود)";
     show($("status"), true);
     try {
       const r = await fetch("/api/simple/generate", { method: "POST", body: fd });

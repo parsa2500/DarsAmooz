@@ -1,0 +1,258 @@
+{
+  "id": "konkur",
+  "title_fa": "الگوهای تست کنکور سراسری (عمومی، همهٔ درس‌ها)",
+  "version": 1,
+  "description_fa": "الگوهای رایج طراحی تست و «دام‌های تستی» کنکور سراسری که طراحان برای سنجش دقت و فهم مفهومی به کار می‌برند. متن‌ها خلاصه و بازنویسی خود ماست، نه کپی سؤال.",
+  "exam_styles": [
+    "konkur"
+  ],
+  "languages": [
+    "fa"
+  ],
+  "subjects": [
+    "*"
+  ],
+  "sources": [
+    {
+      "id": "darsbama",
+      "title": "دام های تستی کنکور | ۸ حقه طراحان و روش تشخیص تله ها (درسباما)",
+      "url": "https://darsbama.com/konkur-test-traps/",
+      "accessed": "2026-12-14",
+      "note_fa": "فهرست دام‌ها: قید منفی، گزینه‌های شبیه، جواب مرحلهٔ میانی، دادهٔ اضافی، شمارشی، واحد/علامت، درست‌ولی‌ناقص، سؤال آشنا با شرط تازه؛ و دام‌های درس‌به‌درس"
+    },
+    {
+      "id": "paresh",
+      "title": "بررسی انواع دام‌های تستی در کنکور (پرش)",
+      "url": "https://blog.paresh.ir/entrance-exam/test-traps-entrance-exam-types/",
+      "accessed": "2026-12-14",
+      "note_fa": "افعال گمراه‌کننده و منفی دوگانه، تست ساده با ظاهر طولانی، دام در تست‌های آسان"
+    },
+    {
+      "id": "jaheshino1404",
+      "title": "تحلیل سوالات فیزیک کنکور تجربی اردیبهشت ۱۴۰۴ (جهشینو)",
+      "url": "https://jaheshino.ir/blog/%D8%B3%D9%88%D8%A7%D9%84%D8%A7%D8%AA-%D9%81%DB%8C%D8%B2%DB%8C%DA%A9-%DA%A9%D9%86%DA%A9%D9%88%D8%B1-%D8%AA%D8%AC%D8%B1%D8%A8%DB%8C-%D8%A7%D8%B1%D8%AF%DB%8C%D8%A8%D9%87%D8%B4%D8%AA/",
+      "accessed": "2026-12-14",
+      "note_fa": "سهم پایه‌ها در فیزیک تجربی ۱۴۰۴: دهم ۸، یازدهم ۹، دوازدهم ۱۳ سؤال (از خلاصهٔ نتیجهٔ جست‌وجو)"
+    },
+    {
+      "id": "moshaver1404",
+      "title": "سطح سوالات کنکور ۱۴۰۴ (moshaver.org)",
+      "url": "https://moshaver.org/%D8%B3%D8%B7%D8%AD-%D8%B3%D9%88%D8%A7%D9%84%D8%A7%D8%AA-%DA%A9%D9%86%DA%A9%D9%88%D8%B1/",
+      "accessed": "2026-12-14",
+      "note_fa": "حدود ۲۰٪ تست‌های فیزیک تجربی تیر ۱۴۰۴ مفهومی بودند (از خلاصهٔ نتیجهٔ جست‌وجو)"
+    },
+    {
+      "id": "jaheshino_list",
+      "title": "تحلیل سوالات فیزیک کنکور سراسری ۱۳۹۸ تا ۱۴۰۳ (جهشینو)",
+      "url": "https://jaheshino.ir/konkur-analysis/",
+      "accessed": "2026-12-14",
+      "note_fa": "تعداد تست فیزیک: ریاضی ۳۵، تجربی ۳۰ (سال‌های اخیر)"
+    }
+  ],
+  "style_rules": [
+    "Write in the style of the Iranian national university entrance exam (Konkur, کنکور سراسری): compact stems, four homogeneous options, exactly one defensible answer.",
+    "Konkur items reward precise reading and conceptual understanding, not recall of a sentence. Prefer items that need one reasoning step beyond the text (compare, combine, infer, compute), while the answer stays provable from the TEXT.",
+    "Distractors must come from real student mistakes: the result of a skipped step, a missed unit conversion, a reversed sign or ratio, an over-generalised statement, or a statement that is true in another situation.",
+    "Keep options parallel in grammar and similar in length; never make the correct option the longest or the only detailed one.",
+    "Mix difficulty like a real Konkur booklet: some direct items, several medium items, and a few hard multi-step or trap items."
+  ],
+  "patterns": [
+    {
+      "id": "konkur.negative_qualifier",
+      "name_fa": "قید منفی («نادرست است» / «به‌جز»)",
+      "question_type": "trap",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "Ask which statement is NOT correct according to the TEXT (use «نادرست» in the stem and put it inside «» so it is clearly visible). Three options are correct statements taken from different parts of the TEXT; the correct option is a subtly wrong statement (a changed qualifier, reversed relation or wrong quantity). Use this pattern at most once per batch.",
+      "distractor_tips": [
+        "Three options must be clearly true according to the TEXT.",
+        "The false option should differ from a true sentence by one word such as همواره/گاهی، افزایش/کاهش، مستقیم/وارون."
+      ],
+      "sources": [
+        "darsbama",
+        "paresh"
+      ],
+      "allows_negative": true
+    },
+    {
+      "id": "konkur.near_identical_options",
+      "name_fa": "گزینه‌های بسیار شبیه",
+      "question_type": "trap",
+      "cognitive_level": "analyze",
+      "difficulty": "hard",
+      "instruction": "Write four options that look almost the same and differ only in one qualifier, number, sign, unit or relation word (e.g. «مثبت» vs «نامنفی», «همواره» vs «در بعضی شرایط», «دو برابر» vs «نصف»). The stem asks which statement is always / exactly correct according to the TEXT.",
+      "distractor_tips": [
+        "Each wrong option must be wrong because of exactly one changed element.",
+        "Do not make the difference purely cosmetic (spacing, synonyms with the same meaning)."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "konkur.intermediate_answer",
+      "name_fa": "جواب مرحلهٔ میانی",
+      "question_type": "trap",
+      "cognitive_level": "apply",
+      "difficulty": "hard",
+      "instruction": "Build a two-step calculation from numbers or a relation in the TEXT. The question asks for the FINAL quantity; one distractor is the correct result of the first step, another is the result with a common slip.",
+      "distractor_tips": [
+        "Include the intermediate value as a distractor.",
+        "Include a value obtained with an inverted ratio or a forgotten factor."
+      ],
+      "sources": [
+        "darsbama"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "konkur.extra_data",
+      "name_fa": "دادهٔ اضافی در صورت سؤال",
+      "question_type": "trap",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Give a short numeric situation based on the TEXT that includes one extra quantity that is NOT needed for the answer. Students who try to use every number get a distractor.",
+      "distractor_tips": [
+        "One distractor uses the irrelevant quantity in the formula.",
+        "Keep the extra quantity realistic so it does not look silly."
+      ],
+      "sources": [
+        "darsbama"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "konkur.count_statements",
+      "name_fa": "چند مورد درست است؟ (شمارشی)",
+      "question_type": "trap",
+      "cognitive_level": "evaluate",
+      "difficulty": "hard",
+      "instruction": "Write three or four short statements labelled الف) ب) ج) د) inside the stem, each checkable against the TEXT, and ask how many of them are correct. Options are counts in increasing order such as «۱»، «۲»، «۳»، «۴». The source_quote must support the key statement that decides the count.",
+      "distractor_tips": [
+        "Make at least one statement wrong because of a single changed qualifier.",
+        "Keep options in natural increasing order."
+      ],
+      "sources": [
+        "darsbama"
+      ],
+      "keep_option_order": true
+    },
+    {
+      "id": "konkur.unit_sign_trap",
+      "name_fa": "دام واحد، علامت و تبدیل",
+      "question_type": "trap",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Ask for a quantity that requires a unit conversion (prefixes, km/h to m/s, g to kg, cm³ to m³, etc.) or careful sign/direction, based on the TEXT. Distractors: the unconverted number, the number converted the wrong way, and a power-of-ten slip.",
+      "distractor_tips": [
+        "The unconverted number must appear as a distractor.",
+        "Wrong-direction conversion (multiplying instead of dividing) is a strong distractor."
+      ],
+      "sources": [
+        "darsbama"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "konkur.partially_correct",
+      "name_fa": "درست ولی ناقص",
+      "question_type": "trap",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask for the complete answer (e.g. all conditions, all factors, the full set of correct items). One or two distractors are true but incomplete (they mention only part of what the TEXT says).",
+      "distractor_tips": [
+        "Partially correct options must be true statements, only incomplete.",
+        "The complete option should not be noticeably longer than the others."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "konkur.familiar_new_condition",
+      "name_fa": "سؤال آشنا با شرط تازه",
+      "question_type": "application",
+      "cognitive_level": "apply",
+      "difficulty": "hard",
+      "instruction": "Take a familiar idea or example from the TEXT and change one condition (a sign, a limit, a different object or state). The answer follows the TEXT's rule under the NEW condition; the memorised answer for the original situation is a distractor.",
+      "distractor_tips": [
+        "Include the answer of the original (unchanged) situation as a distractor."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "konkur.over_generalisation",
+      "name_fa": "تعمیم نادرست (همه / همواره)",
+      "question_type": "trap",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "Use a statement that the TEXT makes for a specific case, object, stage or condition. Distractors generalise it with «همه»، «همواره»، «هر» or apply it to a neighbouring case. The correct option keeps the exact scope stated in the TEXT.",
+      "distractor_tips": [
+        "Over-generalised versions of a true statement are the best distractors."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "konkur.proportional_reasoning",
+      "name_fa": "استدلال تناسبی (چند برابر می‌شود؟)",
+      "question_type": "calculation",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "From a relation or definition in the TEXT, ask how one quantity changes when another is multiplied/divided (e.g. «اگر … دو برابر شود، … چند برابر می‌شود؟») while the rest stay constant.",
+      "distractor_tips": [
+        "Use direct vs inverse confusion and square vs linear confusion as distractors (×2, ×½, ×4, ×¼)."
+      ],
+      "sources": [
+        "darsbama",
+        "jaheshino_list"
+      ]
+    },
+    {
+      "id": "konkur.cause_effect",
+      "name_fa": "علت و نتیجه",
+      "question_type": "inference",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask for the reason (چرا / علت) behind a fact, rule or observation described in the TEXT, or for the consequence of a change. The correct option states the reason the TEXT gives or directly implies.",
+      "distractor_tips": [
+        "Distractors can be true facts from the TEXT that are not the reason asked for."
+      ],
+      "sources": [
+        "paresh"
+      ]
+    },
+    {
+      "id": "konkur.combined_concepts",
+      "name_fa": "ترکیب دو مفهوم",
+      "question_type": "inference",
+      "cognitive_level": "analyze",
+      "difficulty": "hard",
+      "instruction": "Combine two different ideas from the TEXT (two definitions, a rule and an example, or two quantities) so that the answer needs both. The source_quote should prove the more decisive of the two.",
+      "distractor_tips": [
+        "A distractor follows from only one of the two ideas."
+      ],
+      "sources": [
+        "darsbama",
+        "moshaver1404"
+      ]
+    },
+    {
+      "id": "konkur.comparison_states",
+      "name_fa": "مقایسهٔ دو حالت",
+      "question_type": "comparison",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "Ask the student to compare two objects, materials, states or situations mentioned in the TEXT (which one is larger, faster, denser, more precise …) and choose the option with the correct order or relation.",
+      "distractor_tips": [
+        "Use the reversed order and an 'equal' option as distractors."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    }
+  ]
+}

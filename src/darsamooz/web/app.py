@@ -131,6 +131,25 @@ def _resolved_settings(root: Path):
     return settings
 
 
+def _app_settings_brief() -> dict:
+    from darsamooz.app_settings import EXAM_STYLE_LABEL_FA, load_app_settings
+
+    s = load_app_settings()
+    return {
+        "primary_model": s.primary_model,
+        "models_chain": s.models_chain(),
+        "fallback_enabled": s.fallback_enabled,
+        "model_timeout_seconds": s.model_timeout_seconds,
+        "total_timeout_seconds": s.total_timeout_seconds,
+        "exam_style": s.exam_style,
+        "exam_styles": [{"id": k, "label_fa": v} for k, v in EXAM_STYLE_LABEL_FA.items()],
+        "patterns_enabled": s.patterns_enabled,
+        "history_enabled": s.history_enabled,
+        "history_count": s.history_count,
+        "temperature": s.temperature,
+    }
+
+
 def create_app() -> FastAPI:
     root = project_root()
     jobs = JobManager(root)
@@ -154,6 +173,63 @@ def create_app() -> FastAPI:
     @app.get("/bank")
     def bank_page() -> FileResponse:
         return FileResponse(static / "bank.html")
+
+    @app.get("/settings")
+    def settings_page() -> FileResponse:
+        return FileResponse(static / "settings.html")
+
+    # ------------------------------------------------------------ settings
+    @app.get("/api/settings")
+    def settings_get() -> dict:
+        from darsamooz import exam_patterns
+        from darsamooz.app_settings import describe_settings
+
+        d = describe_settings()
+        settings = _resolved_settings(root)
+        d["provider"] = settings.provider_name
+        d["has_api_key"] = bool(settings.api_key)
+        d["patterns"] = exam_patterns.summary()
+        return d
+
+    @app.put("/api/settings")
+    def settings_put(payload: Annotated[dict, Body()]) -> dict:
+        from darsamooz.app_settings import SettingsError, describe_settings, save_app_settings
+
+        try:
+            s = save_app_settings(payload)
+        except (SettingsError, ValueError, TypeError) as exc:
+            raise HTTPException(400, detail=str(exc)) from exc
+        return {"ok": True, **describe_settings(s)}
+
+    @app.post("/api/settings/reset")
+    def settings_reset() -> dict:
+        from darsamooz.app_settings import describe_settings, reset_app_settings
+
+        return {"ok": True, **describe_settings(reset_app_settings())}
+
+    @app.get("/api/settings/free-models")
+    def settings_free_models() -> dict:
+        """فهرست زندهٔ مدل‌های رایگان OpenRouter (API عمومی، بدون ارسال کلید)."""
+        import httpx
+
+        try:
+            r = httpx.get("https://openrouter.ai/api/v1/models", timeout=20.0)
+            r.raise_for_status()
+            data = r.json().get("data") or []
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, detail=f"دریافت فهرست مدل‌ها از OpenRouter ناموفق بود: {str(exc)[:120]}") from exc
+        free = [
+            {
+                "id": m.get("id"),
+                "name": m.get("name"),
+                "context_length": m.get("context_length"),
+                "json_mode": "response_format" in (m.get("supported_parameters") or []),
+            }
+            for m in data
+            if str(m.get("id", "")).endswith(":free")
+        ]
+        free.sort(key=lambda m: m["id"])
+        return {"count": len(free), "models": free}
 
     @app.get("/api/meta")
     def meta() -> dict:
@@ -210,6 +286,7 @@ def create_app() -> FastAPI:
             "has_tavily_key": settings.has_tavily_key,
             "style_mine_ready": bool(settings.api_key),
             "finder_agents_enabled": _finder_on(),
+            "app_settings": _app_settings_brief(),
             "finder_notice": None if _finder_on() else FINDER_DISABLED_NOTICE_FA,
             "question_patterns": [
                 {"id": p.value, "label_fa": PATTERN_LABEL_FA[p]} for p in QuestionPattern
@@ -603,6 +680,8 @@ def create_app() -> FastAPI:
         level: Annotated[str, Form()] = "",
         text: Annotated[str, Form()] = "",
         model: Annotated[str, Form()] = "",
+        exam_style: Annotated[str, Form()] = "",
+        use_history: Annotated[str, Form()] = "",
         file: Annotated[UploadFile | None, File()] = None,
     ) -> dict:
         """حالت ساده: فقط از متن سند، حداکثر ۲ درخواست LLM، بدون وب/verify."""
@@ -624,6 +703,13 @@ def create_app() -> FastAPI:
         if lang_in not in ("auto", "en", "fa"):
             raise HTTPException(400, detail="زبان نامعتبر است.")
         level_in = (level or "").strip() or None
+        from darsamooz.app_settings import EXAM_STYLES
+
+        style_in = (exam_style or "").strip().lower() or None
+        if style_in and style_in not in EXAM_STYLES:
+            raise HTTPException(400, detail="سبک آزمون نامعتبر است.")
+        hist_raw = (use_history or "").strip().lower()
+        hist_in = None if not hist_raw else hist_raw in ("1", "true", "yes", "on")
         if not _simple_lock.acquire(blocking=False):
             raise HTTPException(409, detail="یک تولید دیگر در حال اجراست؛ چند لحظه صبر کنید.")
         try:
@@ -682,6 +768,8 @@ def create_app() -> FastAPI:
                     language=lang_in,
                     level=level_in,
                     book_slug=used_slug,
+                    exam_style=style_in,
+                    use_history=hist_in,
                 )
             except SimpleError as exc:
                 raise HTTPException(exc.status, detail=exc.message_fa) from exc
@@ -728,13 +816,32 @@ def create_app() -> FastAPI:
     def _bank_settings():
         return _resolved_settings(root)
 
-    def _bank_filters(book: str | None, chapter: int | None, date_from: str | None, date_to: str | None) -> dict:
+    def _bank_filters(
+        book: str | None, chapter: int | None, date_from: str | None, date_to: str | None, run_id: str | None = None
+    ) -> dict:
+        if run_id and not re.fullmatch(r"[a-zA-Z0-9_.:-]{1,160}", run_id):
+            raise HTTPException(400, detail="شناسه اجرا نامعتبر.")
         for d in (date_from, date_to):
             if d and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", d):
                 raise HTTPException(400, detail="تاریخ باید به شکل YYYY-MM-DD باشد.")
         if book and not re.fullmatch(r"[a-zA-Z0-9._-]{1,120}", book):
             raise HTTPException(400, detail="شناسه کتاب نامعتبر.")
-        return {"book": book or None, "chapter": chapter, "date_from": date_from or None, "date_to": date_to or None}
+        return {
+            "book": book or None,
+            "chapter": chapter,
+            "date_from": date_from or None,
+            "date_to": date_to or None,
+            "run_id": run_id or None,
+        }
+
+    @app.get("/api/bank/runs")
+    def bank_runs(book: str | None = None, limit: int = 200) -> dict:
+        """اجراهای قبلی (تست‌های قدیمی به تفکیک هر تولید)."""
+        from darsamooz import question_bank as qb
+
+        f = _bank_filters(book, None, None, None)
+        runs = qb.list_runs(_bank_settings(), book=f["book"], limit=max(1, min(limit, 1000)))
+        return {"count": len(runs), "runs": runs}
 
     @app.get("/api/bank")
     def bank_list(
@@ -742,13 +849,15 @@ def create_app() -> FastAPI:
         chapter: int | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
+        run_id: str | None = None,
         limit: int = 200,
         offset: int = 0,
     ) -> dict:
         from darsamooz import question_bank as qb
+        from darsamooz.app_settings import load_app_settings
 
         s = _bank_settings()
-        f = _bank_filters(book, chapter, date_from, date_to)
+        f = _bank_filters(book, chapter, date_from, date_to, run_id)
         rows = qb.list_questions(s, limit=max(1, min(limit, 1000)), offset=max(0, offset), **f)
         letters_fa = _OPTION_LETTERS
         items = []
@@ -759,7 +868,8 @@ def create_app() -> FastAPI:
             q["correct_letter"] = letters[idx] if isinstance(idx, int) and 0 <= idx < 4 else "?"
             items.append({**{k: v for k, v in r.items() if k != "question"}, **q})
         qs = "&".join(
-            f"{k}={v}" for k, v in {"book": book, "chapter": chapter, "date_from": date_from, "date_to": date_to}.items()
+            f"{k}={v}"
+            for k, v in {"book": book, "chapter": chapter, "date_from": date_from, "date_to": date_to, "run_id": run_id}.items()
             if v not in (None, "")
         )
         return {
@@ -768,6 +878,7 @@ def create_app() -> FastAPI:
             "items": items,
             "facets": qb.facets(s),
             "bank_path": str(qb.bank_path(s)),
+            "delete_enabled": load_app_settings().bank_delete_enabled,
             "downloads": {ext: f"/api/bank/export.{ext}" + (f"?{qs}" if qs else "") for ext in ("json", "csv", "md")},
         }
 
@@ -778,6 +889,7 @@ def create_app() -> FastAPI:
         chapter: int | None = None,
         date_from: str | None = None,
         date_to: str | None = None,
+        run_id: str | None = None,
     ) -> Response:
         import tempfile
 
@@ -786,7 +898,7 @@ def create_app() -> FastAPI:
         if ext not in ("json", "csv", "md"):
             raise HTTPException(400, detail="قالب نامعتبر.")
         s = _bank_settings()
-        f = _bank_filters(book, chapter, date_from, date_to)
+        f = _bank_filters(book, chapter, date_from, date_to, run_id)
         rows = qb.list_questions(s, **f)
         with tempfile.TemporaryDirectory() as td:
             p = qb.export_records(rows, ext, Path(td) / f"question-bank.{ext}")
@@ -803,6 +915,13 @@ def create_app() -> FastAPI:
     def bank_delete(bank_id: int, confirm: bool = False) -> dict:
         from darsamooz import question_bank as qb
 
+        from darsamooz.app_settings import load_app_settings
+
+        if not load_app_settings().bank_delete_enabled:
+            raise HTTPException(
+                403,
+                detail="حذف از بانک خاموش است تا تست‌های قدیمی حفظ شوند. برای اجازهٔ حذف، آن را در صفحهٔ تنظیمات روشن کنید.",
+            )
         if not confirm:
             raise HTTPException(400, detail="برای حذف باید تأیید شود (confirm=true).")
         if not qb.delete_question(bank_id, _bank_settings()):

@@ -1,0 +1,153 @@
+{
+  "id": "nahayi",
+  "title_fa": "سبک امتحان نهایی / امتحان مدرسه",
+  "version": 1,
+  "description_fa": "امتحان نهایی پایه (مثلاً فیزیک دهم) تشریحی است و از متن کتاب درسی طرح می‌شود: تعریف، جای خالی، درست/نادرست، مسئلهٔ مستقیم و فعالیت. این الگوها همان قالب‌ها را به تست چهارگزینه‌ای تبدیل می‌کنند.",
+  "exam_styles": [
+    "nahayi"
+  ],
+  "languages": [
+    "fa"
+  ],
+  "subjects": [
+    "*"
+  ],
+  "sources": [
+    {
+      "id": "medicalstus",
+      "title": "بارم بندی امتحان نهایی فیزیک دهم (مدیکال استوز)",
+      "url": "https://medicalstus.ir/blog/barombandi-physics--Nahayi-Dahom",
+      "accessed": "2026-12-14",
+      "note_fa": "۱۶ نمره نظری + ۴ نمره فعالیت و آزمایش؛ از زندگی‌نامه دانشمندان، پاورقی‌ها، واژه‌نامه و پیوست سؤال نمی‌آید"
+    },
+    {
+      "id": "salamsch",
+      "title": "بارم بندی فیزیک دهم ۱۴۰۴ (سلام)",
+      "url": "https://salamsch.org/blog/final-exam-score-grade-10-physic/",
+      "accessed": "2026-12-14",
+      "note_fa": "بارم‌بندی نوبت اول و دوم (از نتیجهٔ جست‌وجو)"
+    },
+    {
+      "id": "fatemi1403",
+      "title": "سوالات امتحان نهایی فیزیک ۱ خرداد ۱۴۰۳ با پاسخ",
+      "url": "https://abolfazlfatemi.ir/pdf/nahaei/dahom/tajrobi/fizik-khordad-1403.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "نمونهٔ واقعی برگهٔ نهایی و راهنمای تصحیح (فقط برای شناخت قالب؛ متن سؤال کپی نشده)"
+    },
+    {
+      "id": "picofile_types",
+      "title": "نمونه سوال تعریفی، جاخالی و صحیح و غلط فیزیک دهم",
+      "url": "https://s12.picofile.com/file/8398423226/",
+      "accessed": "2026-12-14",
+      "note_fa": "انواع سؤال مدرسه: تعریفی، جای خالی، صحیح/غلط"
+    }
+  ],
+  "style_rules": [
+    "Write like a school final exam (امتحان نهایی): every item must come from the main body of the TEXT, with clear and simple wording; avoid tricky wording.",
+    "Do not ask about scientists' biographies, footnotes, glossaries, appendices or side boxes; focus on definitions, rules, formulas, examples and activities.",
+    "Prefer easy and medium difficulty; a few direct one-step problems are welcome."
+  ],
+  "patterns": [
+    {
+      "id": "nahayi.definition",
+      "name_fa": "تعریف دقیق",
+      "question_type": "concept",
+      "cognitive_level": "remember",
+      "difficulty": "easy",
+      "instruction": "Ask which option is the exact definition (or the name) of a concept defined in the TEXT. Distractors are definitions of neighbouring concepts from the same TEXT.",
+      "distractor_tips": [
+        "Use definitions of other concepts in the same chapter."
+      ],
+      "sources": [
+        "medicalstus",
+        "picofile_types"
+      ]
+    },
+    {
+      "id": "nahayi.fill_blank",
+      "name_fa": "جای خالی (تبدیل‌شده به تست)",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "easy",
+      "instruction": "Take one important sentence of the TEXT and replace a key word or quantity with a blank «……» in the stem; the options are candidate words. Only one option makes the sentence true.",
+      "distractor_tips": [
+        "Use words of the same grammatical type and topic."
+      ],
+      "sources": [
+        "picofile_types"
+      ]
+    },
+    {
+      "id": "nahayi.true_statement",
+      "name_fa": "کدام عبارت درست است؟ (صحیح/غلط)",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Write four statements about one topic of the TEXT; exactly one is correct, the others are true/false-style statements with a changed key word.",
+      "distractor_tips": [
+        "Each false statement must be false because of one clear change."
+      ],
+      "sources": [
+        "picofile_types"
+      ]
+    },
+    {
+      "id": "nahayi.direct_formula",
+      "name_fa": "مسئلهٔ مستقیم با یک رابطه",
+      "question_type": "calculation",
+      "cognitive_level": "apply",
+      "difficulty": "easy",
+      "instruction": "A one-step problem that substitutes given values into a formula or definition stated in the TEXT, with simple numbers.",
+      "distractor_tips": [
+        "Wrong unit, reversed division and a forgotten conversion are the distractors."
+      ],
+      "sources": [
+        "fatemi1403"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "nahayi.textbook_example_variant",
+      "name_fa": "مثال کتاب با عدد تازه",
+      "question_type": "calculation",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Use a worked example or exercise idea from the TEXT but change the numbers (keep it solvable); ask for the same quantity.",
+      "distractor_tips": [
+        "Include the answer of the original example as a distractor if numbers differ."
+      ],
+      "sources": [
+        "fatemi1403"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "nahayi.reason",
+      "name_fa": "«چرا؟» از متن کتاب",
+      "question_type": "inference",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask why something happens or why a rule/step is used, where the TEXT gives the reason.",
+      "distractor_tips": [
+        "Use true but irrelevant facts from the TEXT as distractors."
+      ],
+      "sources": [
+        "medicalstus"
+      ]
+    },
+    {
+      "id": "nahayi.activity",
+      "name_fa": "فعالیت و آزمایش",
+      "question_type": "application",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Ask about a classroom activity/experiment described in the TEXT (purpose, tool, step, result).",
+      "distractor_tips": [
+        "Mix up steps or tools of different activities."
+      ],
+      "sources": [
+        "medicalstus"
+      ]
+    }
+  ]
+}

@@ -743,7 +743,14 @@ def mine_web_patterns_cmd(
     help="زبان سؤال‌ها (auto = از روی متن یا متادیتای کتاب)",
 )
 @click.option("--level", default=None, help="سطح CEFR برای منبع انگلیسی، مثلاً A2")
-@click.option("--model", "llm_model", default=None, help="مدل (پیش‌فرض: OPENROUTER_MODEL از .env)")
+@click.option("--model", "llm_model", default=None, help="مدل (پیش‌فرض: مدل اصلی در تنظیمات / OPENROUTER_MODEL)")
+@click.option(
+    "--exam-style",
+    type=click.Choice(["auto", "konkur", "nahayi", "general", "cefr"], case_sensitive=False),
+    default=None,
+    help="سبک آزمون (پیش‌فرض: تنظیمات)",
+)
+@click.option("--no-history", is_flag=True, default=False, help="سؤال‌های قبلی بانک در پرامپت نیاید")
 def simple_cmd(
     book_slug: str,
     chapter: int,
@@ -754,6 +761,8 @@ def simple_cmd(
     language: str,
     level: str | None,
     llm_model: str | None,
+    exam_style: str | None,
+    no_history: bool,
 ) -> None:
     """حالت ساده: فقط از متن سند، ۱ تا ۲ درخواست LLM، بدون وب و بدون verify."""
     from darsamooz.simple import (
@@ -796,15 +805,23 @@ def simple_cmd(
             language=language,
             level=level,
             book_slug=None if (text_file is not None or pdf is not None) else book_slug,
+            exam_style=exam_style,
+            use_history=False if no_history else None,
         )
     except SimpleError as exc:
         raise click.ClickException(exc.message_fa) from exc
     click.echo(
         f"درخواست: {res.requested} | پذیرفته: {len(res.questions)} | ردشده: {len(res.dropped)} | "
-        f"درخواست LLM: {res.llm_calls} | مدل: {res.provider}/{res.model}"
+        f"درخواست LLM: {res.llm_calls} | مدل: {res.provider}/{res.model_used or res.model}"
         + (f" | زبان: {res.language}" if res.language else "")
         + (f" | سطح: {res.level}" if res.level else "")
     )
+    click.echo(
+        f"سبک: {res.exam_style} | درس: {res.subject} | سؤال قبلی در پرامپت: {res.history_used} | "
+        f"الگوها: {', '.join(dict.fromkeys(res.patterns_used)) or '—'}"
+    )
+    for m in res.fallback_messages:
+        click.echo(f"  هشدار مدل جایگزین: {m}")
     for d in res.dropped:
         click.echo(f"  ردشد: {d['reason']} — {d['stem']}")
     for e in res.errors:
@@ -850,6 +867,23 @@ def bank_list_cmd(book, chapter, date_from, date_to, limit) -> None:
         )
 
 
+@bank_group.command("runs")
+@click.option("--book", default=None, help="شناسه کتاب")
+@click.option("--limit", type=int, default=50, show_default=True)
+def bank_runs_cmd(book, limit) -> None:
+    """اجراهای قبلی (تست‌های قدیمی به تفکیک هر تولید)."""
+    from darsamooz import question_bank as qb
+
+    runs = qb.list_runs(get_settings(), book=book, limit=limit)
+    if not runs:
+        click.echo("اجرایی ثبت نشده است.")
+    for r in runs:
+        click.echo(
+            f"{(r['created_at'] or '')[:16]}\t{r['run_id']}\t{r['book_slug']}\tفصل {r['chapter']}\t"
+            f"{r['count']} سؤال\t{r['model'] or ''}"
+        )
+
+
 @bank_group.command("export")
 @click.option("--book", default=None)
 @click.option("--chapter", type=int, default=None)
@@ -891,3 +925,59 @@ def bank_import_cmd(force: bool) -> None:
 
 if __name__ == "__main__":
     main()
+
+
+@main.group("settings")
+def settings_group() -> None:
+    """تنظیمات (data/settings.json؛ بدون کلید API)."""
+
+
+@settings_group.command("show")
+def settings_show_cmd() -> None:
+    import json as _json
+
+    from darsamooz.app_settings import describe_settings
+
+    d = describe_settings()
+    click.echo(f"فایل: {d['settings_path']}")
+    click.echo("زنجیرهٔ مدل‌ها: " + " -> ".join(d["models_chain"]))
+    for k, v in d["values"].items():
+        mark = " *" if k in d["overridden"] else ""
+        click.echo(f"{k} = {_json.dumps(v, ensure_ascii=False)}{mark}  ({d['env_names'].get(k, '')})")
+    click.echo("* = تغییر داده‌شده در صفحهٔ تنظیمات؛ بقیه از .env یا پیش‌فرض")
+
+
+@settings_group.command("set")
+@click.argument("key")
+@click.argument("value")
+def settings_set_cmd(key: str, value: str) -> None:
+    """مثال: darsamooz settings set model_timeout_seconds 45  یا  fallback_models "a:free,b:free" """
+    from darsamooz.app_settings import SettingsError, save_app_settings
+
+    try:
+        s = save_app_settings({key: value})
+    except (SettingsError, ValueError, TypeError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"ذخیره شد: {key} = {getattr(s, key)}")
+
+
+@settings_group.command("reset")
+def settings_reset_cmd() -> None:
+    from darsamooz.app_settings import reset_app_settings
+
+    reset_app_settings()
+    click.echo("تنظیمات به مقدارهای .env برگشت.")
+
+
+@main.command("patterns")
+def patterns_cmd() -> None:
+    """فهرست الگوهای آزمون ذخیره‌شده (data/patterns)."""
+    from darsamooz import exam_patterns
+
+    files = exam_patterns.load_pattern_files()
+    s = exam_patterns.summary(files)
+    click.echo(f"{s['total_patterns']} الگو در {len(files)} فایل، {s['total_sources']} منبع — {s['directory']}")
+    for f in files:
+        click.echo(f"\n[{f['id']}] {f.get('title_fa')}  سبک‌ها: {', '.join(f.get('exam_styles') or [])}")
+        for p in f["patterns"]:
+            click.echo(f"  - {p['id']}: {p['name_fa']} ({p.get('question_type')})")

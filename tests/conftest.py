@@ -13,6 +13,8 @@ import pytest
 @pytest.fixture(autouse=True)
 def _isolate_question_bank(tmp_path, monkeypatch):
     monkeypatch.setenv("QUESTION_BANK_PATH", str(tmp_path / "question_bank.db"))
+    # تنظیمات صفحهٔ /settings هم در تست‌ها به فایل موقت می‌رود تا data/settings.json واقعی اثر نگذارد
+    monkeypatch.setenv("DARSAMOOZ_SETTINGS_PATH", str(tmp_path / "settings.json"))
 
 
 @pytest.fixture(autouse=True)

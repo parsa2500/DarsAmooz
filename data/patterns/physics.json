@@ -1,0 +1,168 @@
+{
+  "id": "physics",
+  "title_fa": "الگوهای مخصوص فیزیک (دهم و کنکور)",
+  "version": 1,
+  "description_fa": "الگوهای تست فیزیک: یکا و پیشوند، دقت اندازه‌گیری، تحلیل ابعادی، جهت و علامت، مفاهیم نادرست رایج و فعالیت‌های آزمایشی کتاب.",
+  "exam_styles": [
+    "konkur",
+    "nahayi",
+    "general"
+  ],
+  "languages": [
+    "fa"
+  ],
+  "subjects": [
+    "physics"
+  ],
+  "sources": [
+    {
+      "id": "darsbama",
+      "title": "دام های تستی کنکور (بخش فیزیک: جهت و واحد کمیت‌ها)",
+      "url": "https://darsbama.com/konkur-test-traps/",
+      "accessed": "2026-12-14",
+      "note_fa": "در فیزیک دام‌ها بیشتر در جهت کمیت‌های برداری و واحدها است"
+    },
+    {
+      "id": "medicalstus",
+      "title": "بارم بندی امتحان نهایی فیزیک دهم (مدیکال استوز)",
+      "url": "https://medicalstus.ir/blog/barombandi-physics--Nahayi-Dahom",
+      "accessed": "2026-12-14",
+      "note_fa": "۴ نمره فعالیت و آزمایش + ۱۶ نمره نظری؛ از زندگی‌نامه، پاورقی، واژه‌نامه و پیوست سؤال نمی‌آید"
+    },
+    {
+      "id": "jaheshino1404",
+      "title": "تحلیل سوالات فیزیک کنکور تجربی ۱۴۰۴ (جهشینو)",
+      "url": "https://jaheshino.ir/blog/%D8%B3%D9%88%D8%A7%D9%84%D8%A7%D8%AA-%D9%81%DB%8C%D8%B2%DB%8C%DA%A9-%DA%A9%D9%86%DA%A9%D9%88%D8%B1-%D8%AA%D8%AC%D8%B1%D8%A8%DB%8C-%D8%A7%D8%B1%D8%AF%DB%8C%D8%A8%D9%87%D8%B4%D8%AA/",
+      "accessed": "2026-12-14",
+      "note_fa": "مباحث دهم در کنکور: اندازه‌گیری، کار و انرژی، ویژگی مواد، گرما و گازها"
+    },
+    {
+      "id": "brocku",
+      "title": "Assessing Higher-Order Thinking with MCQs (Brock University)",
+      "url": "https://brocku.ca/pedagogical-innovation/resources/assessing-higher-order-thinking-with-multiple-choice-questions-mcqs/",
+      "accessed": "2026-12-14",
+      "note_fa": "سطوح بلوم برای ساقهٔ سؤال"
+    }
+  ],
+  "style_rules": [
+    "For physics, prefer conceptual and short calculation items; keep numbers simple enough to solve without a calculator, as in Konkur.",
+    "Always state units in the stem and options; the correct option must have the correct unit and sign."
+  ],
+  "patterns": [
+    {
+      "id": "physics.units_prefixes",
+      "name_fa": "یکا، پیشوند و نمادگذاری علمی",
+      "question_type": "calculation",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Ask for a conversion between units or SI prefixes (میلی، میکرو، نانو، کیلو، مگا …) or for the SI unit of a derived quantity defined in the TEXT. Write the answer in scientific notation when natural.",
+      "distractor_tips": [
+        "Off-by-one power of ten (10³ vs 10⁶) and a reversed conversion are good distractors."
+      ],
+      "sources": [
+        "darsbama"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "physics.precision",
+      "name_fa": "دقت وسیلهٔ اندازه‌گیری و رقم‌های معنادار",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask about the precision of a measuring device or a reported measurement (the smallest division, how a result should be reported, which reading is more precise) using the TEXT's explanation.",
+      "distractor_tips": [
+        "Confuse precision with accuracy, or the smallest division with half of it."
+      ],
+      "sources": [
+        "medicalstus"
+      ]
+    },
+    {
+      "id": "physics.dimensional_analysis",
+      "name_fa": "تحلیل ابعادی",
+      "question_type": "concept",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "Using quantities and relations in the TEXT, ask which unit/combination of units is equivalent to a quantity, or which relation is dimensionally consistent.",
+      "distractor_tips": [
+        "Use unit combinations that are missing one factor or have a wrong exponent."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "physics.direction_sign",
+      "name_fa": "جهت و علامت کمیت‌ها",
+      "question_type": "trap",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Ask about the direction or sign of a vector or signed quantity (displacement, force, work, change in energy, heat exchanged) in a situation from the TEXT.",
+      "distractor_tips": [
+        "The magnitude with the wrong sign is the main distractor."
+      ],
+      "sources": [
+        "darsbama"
+      ]
+    },
+    {
+      "id": "physics.misconception",
+      "name_fa": "مفهوم نادرست رایج",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Target a common misconception related to the TEXT (mass vs weight, heat vs temperature, density vs mass, speed vs velocity, energy is 'used up' …). The correct option states the scientific idea from the TEXT; distractors state the everyday misconception.",
+      "distractor_tips": [
+        "Distractors should sound like what a student would say in everyday language."
+      ],
+      "sources": [
+        "brocku"
+      ]
+    },
+    {
+      "id": "physics.experiment_activity",
+      "name_fa": "فعالیت و آزمایش کتاب",
+      "question_type": "application",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Ask about an activity or experiment described in the TEXT: which tool is used, which step comes first, what is measured, or what conclusion the observation supports.",
+      "distractor_tips": [
+        "Use a tool or step that belongs to a different experiment as a distractor."
+      ],
+      "sources": [
+        "medicalstus"
+      ]
+    },
+    {
+      "id": "physics.estimation",
+      "name_fa": "تخمین مرتبهٔ بزرگی",
+      "question_type": "calculation",
+      "cognitive_level": "evaluate",
+      "difficulty": "medium",
+      "instruction": "If the TEXT discusses estimation or order of magnitude, ask for the most reasonable order of magnitude of a quantity in a familiar situation, following the TEXT's method.",
+      "distractor_tips": [
+        "Use answers that are 10 or 100 times too big/small."
+      ],
+      "sources": [
+        "jaheshino1404"
+      ],
+      "needs_numbers": true
+    },
+    {
+      "id": "physics.graph_or_table_in_words",
+      "name_fa": "تفسیر داده (جدول/نمودار کلامی)",
+      "question_type": "inference",
+      "cognitive_level": "analyze",
+      "difficulty": "hard",
+      "instruction": "Describe a small data set or the shape of a relation in words (since no figure can be shown), based on numbers or relations in the TEXT, and ask what can be concluded.",
+      "distractor_tips": [
+        "Include a conclusion that confuses slope with value, or correlation with cause."
+      ],
+      "sources": [
+        "brocku"
+      ],
+      "needs_numbers": true
+    }
+  ]
+}

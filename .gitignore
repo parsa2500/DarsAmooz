@@ -67,3 +67,7 @@ DarsAmooz - *.lnk
 !data/export_profiles/
 !data/export_profiles/**
 
+
+# Local UI settings (non-secret; written by /settings)
+data/settings.json
+data/.settings-*.json

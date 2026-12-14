@@ -84,6 +84,23 @@ python scripts/download_physics10.py
 .\.venv\Scripts\python.exe -m darsamooz.cli bank import-exports   # ورود یک‌بارهٔ خروجی‌های قبلی data/exports
 ```
 
+### مدل‌های جایگزین با زمان‌سنج، الگوهای آزمون، تاریخچه و صفحهٔ تنظیمات
+
+- **تنظیمات:** http://127.0.0.1:8765/settings. همهٔ تنظیم‌ها در `data/settings.json` ذخیره می‌شوند.
+  این فایل gitignore شده و هیچ کلیدی در آن نیست. اولویت: صفحهٔ تنظیمات، بعد `.env`، بعد پیش‌فرض.
+  از خط فرمان: `darsamooz settings show | set KEY VALUE | reset`.
+- **مدل‌های جایگزین:** اگر مدل اصلی در «مهلت هر مدل» (پیش‌فرض ۱۲۰ ثانیه) جواب ندهد، یا خطای ۴۲۹، 5xx
+  یا JSON نامعتبر بدهد، مدل بعدیِ فهرست امتحان می‌شود. سقف کل زمان پیش‌فرض ۴۲۰ ثانیه است.
+  هیچ سوییچی بی‌صدا نیست: پیام فارسی در نتیجه، هشدار در لاگ، و ذخیرهٔ مدلی که واقعاً جواب داد در بانک.
+- **الگوهای آزمون:** `data/patterns/*.json` (۴۶ الگو در سبک‌های کنکور، نهایی، عمومی، فیزیک و CEFR،
+  همراه منبع). برای هر سؤال یک الگو انتخاب می‌شود. الگوهای کم‌استفاده‌تر اول می‌آیند (چرخش).
+  `darsamooz patterns` فهرستشان را نشان می‌دهد.
+- **تاریخچه:** صورت سؤال‌های قبلیِ همان کتاب و فصل (پیش‌فرض ۴۰ تا) با عنوان «تکرار نکن» در پرامپت می‌آید.
+  سؤال تکراری قبل از نمایش رد می‌شود. بانک هیچ‌وقت خودکار حذف یا بازنویسی نمی‌شود، و حذف دستی پیش‌فرض خاموش است.
+  تست‌های قدیمی در `/bank` با فیلتر «اجرا» یا با `darsamooz bank runs` دیده می‌شوند.
+- **خلاقیت:** temperature پیش‌فرض ۰٫۸ است و top_p پیش‌فرض ۰٫۹۵. نوع‌های سؤال: مفهومی، محاسباتی، تله‌دار،
+  کاربردی، استنباطی و مقایسه‌ای. بررسی‌های محلی قبلی (۴ گزینه، اندیس، زبان، نقل‌قول) همه سر جایشان هستند.
+
 ### استفاده
 ### لانچر ویندوز (رابط وب محلی)
 - نصب وابستگی وب (یک‌بار): `pip install -e ".[web]"` (در `.[dev]` هم هست)
@@ -224,6 +241,16 @@ When a handout/PDF is uploaded:
 CLI: `ingest-doc`, `analyze-topic`, `mine-web-patterns [--backend] [--max-queries] [--llm-only] [--no-fetch]`, `generate --slug … --pattern-pack auto|PATH`.
 Metrics: `pattern_pack_status`, `web_sources_count`, `patterns_count`, `pattern_usage`, `search_backend`, `search_error`, `web_dup_rejected`.
 Env: `TAVILY_API_KEY`, optional `TAVILY_COUNTRY` (default `iran`; `none` disables); `GOOGLE_CSE_API_KEY`, `GOOGLE_CSE_CX`, `WEB_SEARCH_MAX_QUERIES`; optional `GOOGLE_CSE_LR` (default `lang_fa`), `GOOGLE_CSE_GL` (default `ir`; `none` disables), `GEMINI_SEARCH_MODEL` (only for `--backend gemini`).
+
+### Fallback models, exam patterns, history, settings
+
+- `/settings` page (saved to gitignored `data/settings.json`, never keys). Precedence: settings page > `.env` > defaults.
+- Ordered fallback models on OpenRouter with a per-model timeout (default 120 s) and a total cap (default 420 s).
+  Every switch is logged and shown in Persian, and the bank records the model that actually answered.
+- Static exam-pattern knowledge base in `data/patterns/` (Konkur, Nahayi, general MCQ/Bloom, physics,
+  CEFR English), with source URLs. One pattern is planned per question and patterns rotate.
+- Recent bank stems for the same book or chapter are injected as "do not repeat" items. Repeats are dropped.
+  The bank is never overwritten, and manual delete is off by default.
 
 ### Config
 See `.env.example`. Default provider is **openrouter**. Select with `LLM_PROVIDER=openrouter` | `gemini` | `openai`.

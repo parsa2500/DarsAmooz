@@ -1,0 +1,155 @@
+{
+  "id": "general_mcq",
+  "title_fa": "اصول استاندارد تست‌نویسی و سطوح شناختی بلوم",
+  "version": 1,
+  "description_fa": "قواعد پذیرفته‌شدهٔ نوشتن سؤال چندگزینه‌ای (مرور هالادینا و همکاران ۲۰۰۲) و ساقه‌هایی برای سطوح فهمیدن، به‌کاربستن، تحلیل و ارزشیابی بلوم. قواعد این فایل برای همهٔ سبک‌ها پایه است.",
+  "exam_styles": [
+    "general",
+    "konkur",
+    "nahayi",
+    "cefr"
+  ],
+  "languages": [
+    "fa",
+    "en"
+  ],
+  "subjects": [
+    "*"
+  ],
+  "base_rules_for_all": true,
+  "sources": [
+    {
+      "id": "haladyna_summary",
+      "title": "Rules for Multiple-Choice Items (Haladyna, Downing & Rodriguez, 2002) — UNM CPL summary",
+      "url": "https://cpl.health.unm.edu/AssetListing/Writing-Questions-for-Learning-and-Assessment/Rules-for-Multiple-Choice-Items-Haladyna-et-al-2002-5943",
+      "accessed": "2026-12-14",
+      "note_fa": "قواعد محتوا، قالب، سبک، ساقه و گزینه‌ها"
+    },
+    {
+      "id": "haladyna2002",
+      "title": "A Review of Multiple-Choice Item-Writing Guidelines for Classroom Assessment (2002)",
+      "url": "https://lesn.appstate.edu/olson/RES5560/Articles%20used%20in%205560/Haladyna_Downing_Rodrequez_2002.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "مقالهٔ اصلی"
+    },
+    {
+      "id": "brocku",
+      "title": "Assessing Higher-Order Thinking with MCQs (Brock University)",
+      "url": "https://brocku.ca/pedagogical-innovation/resources/assessing-higher-order-thinking-with-multiple-choice-questions-mcqs/",
+      "accessed": "2026-12-14",
+      "note_fa": "ساقه‌های سطح بالای بلوم: apply / analyze / evaluate"
+    },
+    {
+      "id": "shmu",
+      "title": "سوالات چهارگزینه‌ای — راهنمای تهیه (دانشگاه علوم پزشکی شاهرود)",
+      "url": "https://shmu.ac.ir/file/download/page/1498293927-.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "اجزای سؤال: ساقه، گزینهٔ درست، گزینه‌های انحرافی"
+    },
+    {
+      "id": "cambridge_rn72",
+      "title": "An evidence-based approach to distractor generation in MC language tests (Cambridge Research Notes 72)",
+      "url": "https://www.cambridgeenglish.org/Images/526186-research-notes-72.pdf",
+      "accessed": "2026-12-14",
+      "note_fa": "گزینه‌های انحرافی مؤثر از «پاسخ‌های غلط رایج» دانش‌آموزان ساخته می‌شوند"
+    }
+  ],
+  "style_rules": [
+    "Each item tests one important idea from the TEXT, not trivia; items must be independent of each other.",
+    "Put the main idea in the stem; the stem should be answerable before reading the options. Avoid window dressing (unneeded wording).",
+    "Use positive wording; if a negative stem is required by the plan, make the negative word clearly visible.",
+    "Options are homogeneous in content and grammar, about equal in length, independent, and do not overlap. Avoid «همه موارد» / «هیچ‌کدام» and all/none of the above.",
+    "Distractors are plausible and based on typical student errors; avoid clues such as absolute words only in wrong options, grammatical mismatch with the stem, or repeating stem words only in the key.",
+    "Vary the position of the correct answer."
+  ],
+  "patterns": [
+    {
+      "id": "general.understand_explain",
+      "name_fa": "فهمیدن: بهترین توضیح",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "easy",
+      "instruction": "Ask which option best explains or interprets an idea in the TEXT (not just repeats a sentence). The key is a correct paraphrase; distractors are plausible misreadings.",
+      "distractor_tips": [
+        "Paraphrase the key; distractors may reuse TEXT words with a wrong meaning."
+      ],
+      "sources": [
+        "brocku",
+        "haladyna_summary"
+      ]
+    },
+    {
+      "id": "general.apply_new_case",
+      "name_fa": "به‌کاربستن در موقعیت تازه",
+      "question_type": "application",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Present a short new situation (not in the TEXT) where the TEXT's rule or concept must be applied, and ask for the result or the correct choice.",
+      "distractor_tips": [
+        "Distractors follow from applying a different rule from the same TEXT."
+      ],
+      "sources": [
+        "brocku"
+      ]
+    },
+    {
+      "id": "general.analyze_relationship",
+      "name_fa": "تحلیل رابطه",
+      "question_type": "inference",
+      "cognitive_level": "analyze",
+      "difficulty": "medium",
+      "instruction": "Ask about the relationship between two ideas, quantities or parts in the TEXT (cause, condition, dependence, part-whole).",
+      "distractor_tips": [
+        "Reverse the relationship or state a correlation as a cause."
+      ],
+      "sources": [
+        "brocku"
+      ]
+    },
+    {
+      "id": "general.evaluate_best",
+      "name_fa": "ارزشیابی: بهترین دلیل/انتخاب",
+      "question_type": "inference",
+      "cognitive_level": "evaluate",
+      "difficulty": "hard",
+      "instruction": "Ask which option is the BEST justification, conclusion or decision according to the TEXT, where more than one option is partly reasonable but only one is fully supported.",
+      "distractor_tips": [
+        "Other options are partly supported but miss a condition stated in the TEXT."
+      ],
+      "sources": [
+        "brocku",
+        "haladyna_summary"
+      ]
+    },
+    {
+      "id": "general.best_answer",
+      "name_fa": "بهترین پاسخ",
+      "question_type": "concept",
+      "cognitive_level": "understand",
+      "difficulty": "medium",
+      "instruction": "Best-answer format: ask for the most accurate/complete statement about a topic of the TEXT.",
+      "distractor_tips": [
+        "Use partly correct, too broad and too narrow statements."
+      ],
+      "sources": [
+        "haladyna_summary"
+      ]
+    },
+    {
+      "id": "general.common_error",
+      "name_fa": "گزینه‌های ساخته‌شده از خطای رایج",
+      "question_type": "calculation",
+      "cognitive_level": "apply",
+      "difficulty": "medium",
+      "instruction": "Write a short problem or reasoning item from the TEXT where every distractor equals the result of one specific common error (wrong formula, skipped step, inverted ratio).",
+      "distractor_tips": [
+        "Each distractor maps to one named error."
+      ],
+      "sources": [
+        "cambridge_rn72",
+        "haladyna_summary"
+      ],
+      "needs_numbers": true
+    }
+  ]
+}
